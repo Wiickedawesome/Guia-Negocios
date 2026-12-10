@@ -762,3 +762,28 @@ Owner reported the "AI Blog Draft Generator" on `/admin/blog/` failing with CORS
 **Not a defect — `@firebase/ai` stays installed.** `firebase@12.16.0` lists `"@firebase/ai": "2.16.0"` as a hard dependency, so the package cannot be uninstalled without dropping `firebase` itself. It is now simply unused by application code (verified: no `firebase/ai` importer remains).
 
 **Lesson worth keeping:** two `catch` blocks in series — one swallowing the real error, one rewriting it — can make a permanently broken feature indistinguishable from a transient one. Surface `err.message` and `err.code` unmassaged; a bare SDK literal like `deadline-exceeded` is itself the clue, since it is constructed in `failAfter` and can therefore only be client-side.
+
+---
+
+## Batch 11 — 2026-12-09 publishing drift, dependencies, alert hygiene
+
+Method: read-only repo/CI/GSC/Firestore checks first, then approved fixes. Every number below is measured.
+
+| ID | Sev | Finding | Resolution |
+| :--- | :--- | :--- | :--- |
+| F-A70 | P3 | **Audit crawler counted `<script>` text as page copy.** `$('body').text()` includes JSON-LD and inline-script contents, so the `lang-mix` probe fired on English structured-data descriptions and word counts were inflated (the last weekly summary reported 60,697 words). 21 false `lang-mix` flags on Spanish pages traced to this. | **FIXED in source** — `onpage.ts` + both `index.ts` crawls strip `script, style, noscript` from a cloned body; the probe now requires ≥3 distinct English marker words. Functions deploy pending (see F-A73). |
+| F-A71 | **P2** | **Firestore content edits were never deployed.** The latest hosting release was `2026-11-06`; two blog posts changed afterwards. The brand post (published 2026-11-23) had no live URL and was absent from the sitemap — Google reported "URL is unknown". A second post's slugs changed on 2026-11-10 while its old long-slug URLs stayed live and indexed (crawled 2026-11-30); the next deploy would have 404'd them. The two matching `seo-tasks` had been marked `resolved` at 00:17 UTC on 2026-12-09 while the defects were still live. | **FIXED** — four titles shortened to the ≤54 stored budget (66→48, 64→47, 67→38, 77→43); 301s added for both old slugs in `firebase.json`. Verified in `dist/`: new URLs built, old URLs gone, rendered titles 54–64 chars. Deploy rides CI on push. |
+| F-A72 | P3 | **English meta descriptions are served on Spanish blog pages.** `blog.ts` maps a single `metaDesc` field into `excerpt`, which both locales render. Verified live: `/es/blog/como-iniciar-llc-knoxville/` serves the English description. | **OPEN — owner decision.** Needs a localized field (`metaDescEs`) plus admin-editor support and Spanish copy; not invented here. The two genuinely short descriptions (82/93 chars) were extended to 152/147. The 13 descriptions at 109–133 chars were left alone: the audit's 140-char threshold is stricter than Google's practical display range. |
+| F-A73 | **P2** | **Advisories reopened and functions cannot be deployed from this workstation.** Root audit 10 (2 critical / 2 high / 6 moderate) and functions 10 (2 critical / 1 high / 7 moderate). The Firebase CLI is authenticated as `radamantys1910@gmail.com`, which can list only `jnaconstructionlandscaping`; the service-account key has no `cloudfunctions` role. | **PARTIAL** — root **10 → 4**, functions **10 → 6**, all remaining being the transitive `glob`/`minimatch` chain under `firebase-admin → @google-cloud/firestore → google-gax → rimraf@5`. Clearing those needs a breaking `rimraf`/`google-gax` major and was deliberately not forced. Critical/high all cleared: `cross-spawn` 7.1.2, `websocket-driver` 0.8.3, `ws` 8.23.2, `re2js` 2.10.0, `fast-xml-parser` 5.12.1, `astro` 7.4.14. Root build 62 pages clean; functions `tsc` clean. **Functions deploy requires the owner to run `firebase login:add` + `firebase login:use info@guianegocios.net`.** |
+
+**Alert hygiene (measured before/after):**
+
+- CodeQL **8 open → 0**. All eight were the previously triaged patterns (image-host substring checks, brand-text filters, whitelisted ids, an AI prompt string); each was dismissed with its rationale recorded.
+- Secret scanning **2 open → 0**. Alert #2 (old `AQ.…` Gemini key) resolved `revoked` — re-checked HTTP **401** on `generativelanguage.googleapis.com/v1beta/models` the same day. Alert #1 (Firebase web API key) resolved `false_positive` — a public identifier by design; access is governed by Firestore rules, App Check enforced in code, and GCP key restrictions.
+- Dependabot PR #5 closed as obsolete: it targeted `fast-xml-parser` 5.12.0 and `re2js` 2.8.6, both still inside the advisory range, while the lockfiles now resolve 5.12.1 and 2.10.0.
+
+**Verified healthy this pass:** production smoke test **36/36**; sitemap **40/40 URLs 200**; all 8 SEO skills completed Dec 3–9; weekly reports through 2026-12-06; site-wide SEO audit **96/100** (40 pages) whose only deduction was the two long titles now fixed; GSC 28 days **919 impressions / 0 clicks / avg position 27.7**, up from ~140 impressions per 90 days in October.
+
+**Owner-only items, unchanged:** Brave key absent (Friday/Saturday prospecting stays at 0 findings), DMARC absent, privacy/terms 404 in all four variants, Pexels key rotation, PITR + delete-protection off, and the unverified marketing claims (15% promo in LP templates, "15+" metric, named testimonials, FAQ payment-crediting claim).
+
+**Lesson worth keeping:** a build is a snapshot, not a live view. Green CI on `main` only proves that what was pushed deployed — it says nothing about Firestore edits made afterwards. Compare the newest document `updatedAt` against the newest hosting release before trusting the live site.

@@ -180,6 +180,16 @@
         "type": 301
       },
       {
+        "source": "/en/blog/what-documents-prepare-first-business-consultation",
+        "destination": "/en/blog/how-to-prepare-first-consultation/",
+        "type": 301
+      },
+      {
+        "source": "/es/blog/que-documentos-preparar-primera-consulta-negocios",
+        "destination": "/es/blog/como-preparar-primera-consulta/",
+        "type": 301
+      },
+      {
         "source": "/es/services/llc-para-extranjeros-sin-ssn{,/**}",
         "destination": "/es/blog/como-abrir-llc-estados-unidos-sin-ssn/",
         "type": 301

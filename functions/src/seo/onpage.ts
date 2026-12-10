@@ -81,7 +81,11 @@ export async function runOnPageAudit(ctx: SkillContext): Promise<SkillResult> {
         href: $(el).attr('href') || '',
       })).get();
       const imagesMissingAlt = $('img:not([alt])').length;
-      const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+      // JSON-LD and inline scripts sit inside <body>; their text is not visible
+      // copy and used to inflate both the word count and the language probe.
+      const bodyCopy = $('body').clone();
+      bodyCopy.find('script, style, noscript').remove();
+      const bodyText = bodyCopy.text().replace(/\s+/g, ' ').trim();
       const wordCount = bodyText.split(/\s+/).filter(Boolean).length;
 
       const issues: { code: string; severity: 'info' | 'low' | 'medium' | 'high'; message: string; fix?: string }[] = [];
@@ -101,9 +105,11 @@ export async function runOnPageAudit(ctx: SkillContext): Promise<SkillResult> {
       if (hreflangTags.length === 0 && hasLanguageTwin(entry.url)) push('missing-hreflang', 'medium', 'Sin hreflang tags en una página bilingüe');
       if (imagesMissingAlt > 0) push('images-missing-alt', 'low', `${imagesMissingAlt} imágenes sin alt`);
       if (wordCount < 300) push('thin-content', 'medium', `Contenido delgado (${wordCount} palabras)`, 'Ampliar contenido a 400+ palabras.');
-      if (entry.lang === 'es' && bodyText && /\b(the|and|for|with)\b/i.test(bodyText) && bodyText.length > 100) {
-        // gentle bilingual sanity probe — too many EN words on ES pages
-        push('lang-mix', 'info', 'Posible mezcla EN en página ES (verificar)');
+      if (entry.lang === 'es' && bodyText.length > 100) {
+        // Gentle bilingual sanity probe. A single marker word (e.g. "for" in a
+        // product name) is noise, so require several distinct ones.
+        const markers = new Set((bodyText.match(/\b(the|and|for|with|your|from|this|that)\b/gi) || []).map((w) => w.toLowerCase()));
+        if (markers.size >= 3) push('lang-mix', 'info', 'Posible mezcla EN en página ES (verificar)');
       }
 
       const pathKey = urlToPathKey(entry.url);
