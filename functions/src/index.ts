@@ -238,10 +238,13 @@ export const runSeoAudit = onCall({ cors: true, invoker: 'public', enforceAppChe
       if (alt === undefined || alt.trim() === "") imagesMissingAlt++;
     });
 
-    // JSON-LD and inline scripts sit inside <body>; their text is not visible
-    // copy and used to inflate the word count.
+    // JSON-LD, inline scripts and HTML comments sit inside <body>; none of them
+    // is visible copy, and counting them skewed the word count.
     const bodyCopy = $("body").clone();
     bodyCopy.find("script, style, noscript").remove();
+    bodyCopy.find("*").addBack().contents()
+      .filter((_, node) => (node as { type?: string }).type === "comment")
+      .remove();
     const bodyText = bodyCopy.text().replace(/\s+/g, " ").trim();
     const wordCount = bodyText ? bodyText.split(/\s+/).length : 0;
     
@@ -586,10 +589,13 @@ async function internalSiteWideAudit() {
         const title = $('title').text().trim();
         const metaDescription = $('meta[name="description"]').attr('content') || '';
         const h1Count = $('h1').length;
-        // JSON-LD and inline scripts sit inside <body>; exclude them so the
-        // word count reflects visible copy.
+        // JSON-LD, inline scripts and HTML comments sit inside <body>; exclude
+        // them so the word count reflects visible copy.
         const bodyCopy = $('body').clone();
         bodyCopy.find('script, style, noscript').remove();
+        bodyCopy.find('*').addBack().contents()
+          .filter((_, node) => (node as { type?: string }).type === 'comment')
+          .remove();
         const bodyText = bodyCopy.text().replace(/\s+/g, ' ').trim();
         const wordCount = bodyText.split(' ').length;
         totalWordCount += wordCount;

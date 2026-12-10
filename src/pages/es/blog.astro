@@ -121,6 +121,7 @@ const posts = await getBlogPosts('es');
   <script>
     import { collection, getDocs, query, where } from 'firebase/firestore';
     import { db } from '../../lib/firebase';
+    import { deriveExcerpt } from '../../utils/excerpt';
 
     const searchInput = document.getElementById('blog-search-input') as HTMLInputElement;
     const clearBtn = document.getElementById('search-clear-btn') as HTMLButtonElement;
@@ -183,7 +184,7 @@ const posts = await getBlogPosts('es');
               id: docSnap.id,
               title,
               slug,
-              excerpt: data.metaDescEs || data.metaDesc || '',
+              excerpt: data.metaDescEs || deriveExcerpt(data.contentEs) || data.metaDesc || '',
               tags: data.keywords || [],
               date: data.publishDate || (data.createdAt ? data.createdAt.split('T')[0] : '2026-08-17'),
               readTime: data.readTime || 7,

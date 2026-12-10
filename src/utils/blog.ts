@@ -28,6 +28,7 @@ export interface BlogPost {
 
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { deriveExcerpt } from './excerpt';
 
 // Firestore still stores the pre-rename slug for this post. The canonical public
 // URL is the long form, enforced by a 301 in firebase.json (old -> new) and by the
@@ -1492,7 +1493,9 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
           slug: langSlug,
           date: postDate,
           author: data.author || 'Guia Negocios Team',
-          excerpt: data.metaDesc || '',
+          excerpt: lang === 'en'
+            ? (data.metaDescEn || data.metaDesc || deriveExcerpt(data.contentEn))
+            : (data.metaDescEs || deriveExcerpt(data.contentEs) || data.metaDesc || ''),
           lang: lang,
           altSlug: resolvePublicSlug(lang === 'en' ? data.slugEs : data.slugEn),
           tags: data.keywords || [],

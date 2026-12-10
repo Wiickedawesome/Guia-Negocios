@@ -120,7 +120,11 @@ export const scheduledDataJournalism = onSchedule({
       slugEn: draftedPost.slugEn || "sba-data-entrepreneurs",
       contentEs: draftedPost.contentEs || "",
       contentEn: draftedPost.contentEn || "",
-      metaDesc: draftedPost.metaDescriptionEs || "",
+      // `metaDesc` is the English base field; the Spanish copy goes to
+      // `metaDescEs`. Writing Spanish into `metaDesc` put Spanish descriptions
+      // on the English pages.
+      metaDesc: draftedPost.metaDescriptionEn || draftedPost.metaDescriptionEs || "",
+      metaDescEs: draftedPost.metaDescriptionEs || "",
       featuredImage: cover.url,
       imageCredit: cover.credit,
       targetKeyword: "sba loan data for latino entrepreneurs",

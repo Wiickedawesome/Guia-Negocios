@@ -202,8 +202,10 @@ OUTPUT FORMAT (STRICT - use these exact delimited blocks, no JSON):
 [slug-en-espanol]
 ===SLUG_EN===
 [english-slug]
-===META_DESC===
-[150-160 char SEO description]
+===META_DESC_ES===
+[150-160 caracteres, descripción SEO en español]
+===META_DESC_EN===
+[150-160 characters, SEO description in English]
 ===KEYWORDS===
 [kw1, kw2, kw3, kw4]
 ===IMAGE_SEARCH===
@@ -260,7 +262,9 @@ Generate the complete draft now.`;
       slugEn: parsed.slugEn || slugify(targetKeyword),
       contentEs,
       contentEn,
-      metaDesc: parsed.metaDesc || "",
+      // `metaDesc` is the English base field; /es/ pages read `metaDescEs`.
+      metaDesc: parsed.metaDescEn || parsed.metaDesc || "",
+      metaDescEs: parsed.metaDescEs || "",
       keywords: parsed.keywords || [targetKeyword],
       featuredImage: cover.url,
       imageCredit: cover.credit,
@@ -286,7 +290,7 @@ Generate the complete draft now.`;
 
 function parseDelimited(raw: string): Record<string, any> {
   const out: Record<string, any> = {};
-  const keys = ["TITLE_ES", "TITLE_EN", "SLUG_ES", "SLUG_EN", "META_DESC", "KEYWORDS", "IMAGE_SEARCH", "CONTENT_ES", "CONTENT_EN"];
+  const keys = ["TITLE_ES", "TITLE_EN", "SLUG_ES", "SLUG_EN", "META_DESC", "META_DESC_ES", "META_DESC_EN", "KEYWORDS", "IMAGE_SEARCH", "CONTENT_ES", "CONTENT_EN"];
   for (const key of keys) {
     const re = new RegExp(`===${key}===\\s*([\\s\\S]*?)(?====\\w+===|$)`, "i");
     const m = raw.match(re);

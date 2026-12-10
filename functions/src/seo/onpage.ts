@@ -81,10 +81,14 @@ export async function runOnPageAudit(ctx: SkillContext): Promise<SkillResult> {
         href: $(el).attr('href') || '',
       })).get();
       const imagesMissingAlt = $('img:not([alt])').length;
-      // JSON-LD and inline scripts sit inside <body>; their text is not visible
-      // copy and used to inflate both the word count and the language probe.
+      // JSON-LD, inline scripts and HTML comments sit inside <body>; none of
+      // them is visible copy, and counting them skewed the word count and the
+      // language probe.
       const bodyCopy = $('body').clone();
       bodyCopy.find('script, style, noscript').remove();
+      bodyCopy.find('*').addBack().contents()
+        .filter((_, node) => (node as { type?: string }).type === 'comment')
+        .remove();
       const bodyText = bodyCopy.text().replace(/\s+/g, ' ').trim();
       const wordCount = bodyText.split(/\s+/).filter(Boolean).length;
 
@@ -104,7 +108,7 @@ export async function runOnPageAudit(ctx: SkillContext): Promise<SkillResult> {
       else if (!canonical.includes('guianegocios.net')) push('wrong-canonical-domain', 'high', `Canonical apunta a otro dominio: ${canonical}`);
       if (hreflangTags.length === 0 && hasLanguageTwin(entry.url)) push('missing-hreflang', 'medium', 'Sin hreflang tags en una página bilingüe');
       if (imagesMissingAlt > 0) push('images-missing-alt', 'low', `${imagesMissingAlt} imágenes sin alt`);
-      if (wordCount < 300) push('thin-content', 'medium', `Contenido delgado (${wordCount} palabras)`, 'Ampliar contenido a 400+ palabras.');
+      if (wordCount < 300 && !/\/contact\/?$/.test(entry.url)) push('thin-content', 'medium', `Contenido delgado (${wordCount} palabras)`, 'Ampliar contenido a 400+ palabras.');
       if (entry.lang === 'es' && bodyText.length > 100) {
         // Gentle bilingual sanity probe. A single marker word (e.g. "for" in a
         // product name) is noise, so require several distinct ones.
