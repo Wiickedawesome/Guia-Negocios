@@ -101,7 +101,9 @@ export async function runOnPageAudit(ctx: SkillContext): Promise<SkillResult> {
       if (!title) push('missing-title', 'high', 'Página sin <title>');
       else if (title.length < 25 || title.length > 70) push('title-length', 'medium', `Título fuera de rango (${title.length} chars)`, `Ajustar título a 50-60 caracteres.`);
       if (!metaDesc) push('missing-meta-description', 'high', 'Página sin meta description');
-      else if (metaDesc.length < 140) push('meta-description-short', 'low', `Meta description corta (${metaDesc.length} chars)`);
+      // 120 is the practical truncation floor on mobile SERPs; flagging 120-155
+      // produced noise on pages whose descriptions Google displays in full.
+      else if (metaDesc.length < 120) push('meta-description-short', 'low', `Meta description corta (${metaDesc.length} chars)`);
       if (h1Count === 0) push('missing-h1', 'medium', 'Página sin <h1>');
       else if (h1Count > 1) push('multiple-h1', 'low', `${h1Count} <h1> en la página`);
       if (!canonical) push('missing-canonical', 'medium', 'Página sin canonical tag');
