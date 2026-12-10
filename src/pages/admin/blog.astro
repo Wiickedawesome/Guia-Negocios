@@ -96,6 +96,31 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     import { getRelevantCitations, AUTHORITATIVE_SOURCES } from '../../utils/research';
     import { getBrandVoicePrompt } from '../../utils/brand-voice';
     import { getInfographicSystemPrompt } from '../../utils/infographics';
+    import {
+      buildInternalLinkAllowlist,
+      renderInternalLinkPrompt,
+      repairInternalLinks,
+      type LinkablePost,
+    } from '../../utils/internal-links';
+
+    /** Real published posts, fetched once per generation to build the link allowlist. */
+    async function loadLinkablePosts(): Promise<LinkablePost[]> {
+      const snapshot = await getDocs(collection(db, 'blogs'));
+      return snapshot.docs
+        .map((d) => d.data())
+        .filter((post) => post.status === 'Published')
+        .map((post) => ({
+          slugEs: post.slugEs,
+          slugEn: post.slugEn,
+          titleEs: post.titleEs,
+          titleEn: post.titleEn,
+        }));
+    }
+
+    /** Replaces the body-image token with a real photo, keeping each language's own alt text. */
+    function fillImageSlot(markdown: string, url: string): string {
+      return markdown.replace(/!\[([^\]]*)\]\(IMG_SLOT_1\)/g, (_match, alt: string) => `![${alt}](${url})`);
+    }
     
     // Filter tabs
     document.querySelectorAll('.flex.items-center.gap-1 button').forEach(tab => {
@@ -123,31 +148,67 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       });
     });
 
+    interface ParsedDraft {
+      titleEs: string;
+      titleEn: string;
+      slugEs: string;
+      slugEn: string;
+      metaDesc: string;
+      metaDescEs: string;
+      imageSearch: string;
+      keywords: string[];
+      contentEs: string;
+      contentEn: string;
+    }
+
     // Helper: Parse AI response with support for delimited blocks, clean JSON, and fallback extraction
-    function parseAiDraftResponse(rawText: string, topic: string) {
+    function parseAiDraftResponse(rawText: string, topic: string): ParsedDraft {
+      const fallbackSlug = topic.toLowerCase().replace(/\s+/g, '-');
+      const shape = (draft: Partial<ParsedDraft>): ParsedDraft => ({
+        titleEs: draft.titleEs || topic,
+        titleEn: draft.titleEn || topic,
+        slugEs: draft.slugEs || fallbackSlug,
+        slugEn: draft.slugEn || fallbackSlug,
+        metaDesc: draft.metaDesc || draft.metaDescEs || '',
+        metaDescEs: draft.metaDescEs || draft.metaDesc || '',
+        imageSearch: draft.imageSearch || '',
+        keywords: draft.keywords?.length ? draft.keywords : [topic],
+        contentEs: draft.contentEs || '',
+        contentEn: draft.contentEn || '',
+      });
+
       // 1. Check for Delimited Section Headers (Crash-proof format)
       if (rawText.includes('===CONTENT_ES===') || rawText.includes('===TITLE_ES===')) {
         const extractBlock = (marker: string, nextMarker: string): string => {
           const parts = rawText.split(marker);
           if (parts.length < 2) return '';
-          const content = parts[1].split(nextMarker)[0];
-          return content.trim();
+          return parts[1].split(nextMarker)[0].trim();
         };
 
-        const titleEs = extractBlock('===TITLE_ES===', '===TITLE_EN===') || topic;
-        const titleEn = extractBlock('===TITLE_EN===', '===SLUG_ES===') || topic;
-        const slugEs = extractBlock('===SLUG_ES===', '===SLUG_EN===') || topic.toLowerCase().replace(/\s+/g, '-');
-        const slugEn = extractBlock('===SLUG_EN===', '===META_DESC===') || topic.toLowerCase().replace(/\s+/g, '-');
-        const metaDesc = extractBlock('===META_DESC===', '===KEYWORDS===');
+        // Short single-value blocks end at whichever marker the model emitted
+        // next, so they do not need to know the exact ordering.
+        const extractShortBlock = (marker: string): string =>
+          extractBlock(marker, '===').split('\n')[0].trim();
+
+        // New drafts emit META_DESC_ES / META_DESC_EN. Older drafts emitted a
+        // single META_DESC, which was stored as the English field only and left
+        // Spanish pages with no description at all.
+        const hasSplitDescriptions = rawText.includes('===META_DESC_ES===');
+        const legacyMetaDesc = extractShortBlock('===META_DESC===');
         const keywordsStr = extractBlock('===KEYWORDS===', '===CONTENT_ES===');
-        const contentEs = extractBlock('===CONTENT_ES===', '===CONTENT_EN===');
-        
-        const enParts = rawText.split('===CONTENT_EN===');
-        const contentEn = enParts.length > 1 ? enParts[1].trim() : '';
 
-        const keywords = keywordsStr ? keywordsStr.split(',').map(k => k.trim()).filter(Boolean) : [topic];
-
-        return { titleEs, titleEn, slugEs, slugEn, metaDesc, keywords, contentEs, contentEn };
+        return shape({
+          titleEs: extractShortBlock('===TITLE_ES==='),
+          titleEn: extractShortBlock('===TITLE_EN==='),
+          slugEs: extractShortBlock('===SLUG_ES==='),
+          slugEn: extractShortBlock('===SLUG_EN==='),
+          metaDesc: extractShortBlock('===META_DESC_EN===') || legacyMetaDesc,
+          metaDescEs: extractShortBlock('===META_DESC_ES===') || (hasSplitDescriptions ? '' : legacyMetaDesc),
+          imageSearch: extractShortBlock('===IMAGE_SEARCH==='),
+          keywords: keywordsStr ? keywordsStr.split(',').map(k => k.trim()).filter(Boolean) : [],
+          contentEs: extractBlock('===CONTENT_ES===', '===CONTENT_EN==='),
+          contentEn: rawText.split('===CONTENT_EN===')[1]?.trim() || '',
+        });
       }
 
       // 2. Fallback to JSON parsing if model output JSON
@@ -156,16 +217,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
       if (jsonMatch) {
         try {
           const data = JSON.parse(jsonMatch[0]);
-          return {
-            titleEs: data.titleEs || topic,
-            titleEn: data.titleEn || topic,
-            slugEs: data.slugEs || topic.toLowerCase().replace(/\s+/g, '-'),
-            slugEn: data.slugEn || topic.toLowerCase().replace(/\s+/g, '-'),
-            metaDesc: data.metaDesc || '',
-            keywords: Array.isArray(data.keywords) ? data.keywords : [topic],
-            contentEs: data.contentEs || '',
-            contentEn: data.contentEn || ''
-          };
+          return shape({
+            titleEs: data.titleEs,
+            titleEn: data.titleEn,
+            slugEs: data.slugEs,
+            slugEn: data.slugEn,
+            metaDesc: data.metaDesc,
+            metaDescEs: data.metaDescEs,
+            imageSearch: data.imageSearch,
+            keywords: Array.isArray(data.keywords) ? data.keywords : [],
+            contentEs: data.contentEs,
+            contentEn: data.contentEn,
+          });
         } catch (jsonErr) {
           console.warn("JSON parse error, attempting regex extraction...", jsonErr);
           const extractJsonField = (field: string) => {
@@ -174,16 +237,17 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
             return match ? match[1].replace(/\\"/g, '"').replace(/\\n/g, '\n') : '';
           };
 
-          return {
-            titleEs: extractJsonField('titleEs') || topic,
-            titleEn: extractJsonField('titleEn') || topic,
-            slugEs: extractJsonField('slugEs') || topic.toLowerCase().replace(/\s+/g, '-'),
-            slugEn: extractJsonField('slugEn') || topic.toLowerCase().replace(/\s+/g, '-'),
-            metaDesc: extractJsonField('metaDesc') || '',
-            keywords: [topic],
-            contentEs: extractJsonField('contentEs') || '',
-            contentEn: extractJsonField('contentEn') || ''
-          };
+          return shape({
+            titleEs: extractJsonField('titleEs'),
+            titleEn: extractJsonField('titleEn'),
+            slugEs: extractJsonField('slugEs'),
+            slugEn: extractJsonField('slugEn'),
+            metaDesc: extractJsonField('metaDesc'),
+            metaDescEs: extractJsonField('metaDescEs'),
+            imageSearch: extractJsonField('imageSearch'),
+            contentEs: extractJsonField('contentEs'),
+            contentEn: extractJsonField('contentEn'),
+          });
         }
       }
 
@@ -207,9 +271,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 
       try {
         const uniqueCover = await getUniqueUnsplashPhoto(topic);
-        const uniqueBodyImage = await getUniqueUnsplashPhoto(`${topic} strategy analysis`);
         const citationsEs = getRelevantCitations(topic, 'es');
         const citationsEn = getRelevantCitations(topic, 'en');
+        const linkAllowlist = buildInternalLinkAllowlist(await loadLinkablePosts());
 
         const prompt = `
           You are the lead bilingual SEO, AEO (Answer Engine Optimization), GEO (Generative Engine Optimization), and business consultancy strategist for GUIA DE NEGOCIOS.
@@ -217,6 +281,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           Topic: "${topic}".
           ${customKeywords ? `Target Keywords: "${customKeywords}".` : ''}
           Primary Focus: ${primaryLang === 'es' ? 'Spanish (with full English translation)' : 'English (with full Spanish translation)'}.
+          ${renderInternalLinkPrompt(linkAllowlist)}
           
           Generate a comprehensive, deeply informative, research-backed, long-form (1,500+ words) blog post in both Spanish and English versions.
           
@@ -243,7 +308,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                1. **[Punto Clave 1]:** [Explicación clara y concisa en 2 oraciones].
                2. **[Punto Clave 2]:** [Explicación clara y concisa en 2 oraciones].
                3. **[Punto Clave 3]:** [Explicación clara y concisa en 2 oraciones].
-             - Embed body image: ![${uniqueBodyImage.alt}](${uniqueBodyImage.url})
+             - Embed body image: write exactly one markdown image on this exact token, with your own alt text in that language's body:
+               Spanish body:  ![breve descripción en español de la foto](IMG_SLOT_1)
+               English body:  ![brief English description of the photo](IMG_SLOT_1)
+               Write the alt text yourself, in the language of that body. Never paste an English caption into the Spanish article.
              - IMPORTANT VISUAL PACING: Write 1 to 2 comprehensive analytical paragraphs immediately AFTER the image before embedding any infographic! NEVER place an image and an infographic consecutively.
           
           3. Mandatory Embedded Infographics & Data Visualizations (2 to 3 Components - Light & Dark Themes):
@@ -313,8 +381,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           ===SLUG_EN===
           [english-url-slug]
 
-          ===META_DESC===
-          [150-160 char high-CTR SEO summary]
+          ===META_DESC_ES===
+          [Descripción SEO en español de 140 a 155 caracteres: concreta, con la palabra clave al inicio y sin comillas]
+
+          ===META_DESC_EN===
+          [English SEO description, 140-155 characters: concrete, keyword first, no quotation marks]
+
+          ===IMAGE_SEARCH===
+          [2 to 5 ENGLISH words naming the photo subject, e.g. small business owner point of sale receipt]
 
           ===KEYWORDS===
           [keyword 1, keyword 2, keyword 3, keyword 4]
@@ -338,14 +412,23 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           : (customKeywords ? customKeywords.split(',').map((k: string) => k.trim()) : [topic]);
 
         // Save to Firestore
+        const bodyImage = await getUniqueUnsplashPhoto(parsedData.imageSearch || topic);
+        const esLinks = repairInternalLinks(parsedData.contentEs || '', linkAllowlist);
+        const enLinks = repairInternalLinks(parsedData.contentEn || '', linkAllowlist);
+        if (esLinks.unwrapped.length || enLinks.unwrapped.length) {
+          console.warn('Removed unverified internal links:', [...esLinks.unwrapped, ...enLinks.unwrapped]);
+        }
+
         const docRef = await addDoc(collection(db, 'blogs'), {
           titleEs: parsedData.titleEs || topic,
           titleEn: parsedData.titleEn || topic,
           slugEs: parsedData.slugEs || topic.toLowerCase().replace(/\s+/g, '-'),
           slugEn: parsedData.slugEn || topic.toLowerCase().replace(/\s+/g, '-'),
-          contentEs: parsedData.contentEs || '',
-          contentEn: parsedData.contentEn || '',
+          contentEs: fillImageSlot(esLinks.markdown, bodyImage.url),
+          contentEn: fillImageSlot(enLinks.markdown, bodyImage.url),
+          // `metaDesc` is the English base field; Spanish pages read `metaDescEs`.
           metaDesc: parsedData.metaDesc || '',
+          metaDescEs: parsedData.metaDescEs || '',
           keywords: rawKeywords,
           featuredImage: uniqueCover.url,
           author: 'Guia Negocios Team',
@@ -357,8 +440,14 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           views: 0
         });
 
+        const removedLinks = esLinks.unwrapped.length + enLinks.unwrapped.length;
         // @ts-ignore
-        window.showToast('Draft generated and saved to Firestore!', 'success');
+        window.showToast(
+          removedLinks
+            ? `Draft saved. ${removedLinks} invented internal link(s) were removed before saving.`
+            : 'Draft generated and saved to Firestore!',
+          removedLinks ? 'warning' : 'success'
+        );
 
         setTimeout(() => {
           window.location.href = `/admin/blog/editor?id=${docRef.id}`;

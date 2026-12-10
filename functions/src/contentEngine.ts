@@ -147,6 +147,9 @@ export const scheduledContentEngine = onSchedule({
 
     // --- Phase 3: Programmatic Internal Linking ---
     let relatedLinksText = "";
+    // The model must choose from real URLs only; anything else it writes is
+    // unwrapped below so a guess can never ship as a 404.
+    const allowedInternalPaths = new Set(["/es/contact/", "/en/contact/"]);
     try {
       const { generateEmbeddingWithAi } = await import("./ai.js");
       const queryVector = await generateEmbeddingWithAi(targetKeyword);
@@ -164,6 +167,10 @@ export const scheduledContentEngine = onSchedule({
         .filter((line): line is string => Boolean(line));
       if (relatedLinks.length > 0) {
         relatedLinksText = `\n\nInternal Linking Requirements:\nOrganically weave markdown hyperlinks to these related articles into relevant paragraphs (never list them at the end):\n${relatedLinks.join("\n")}`;
+        for (const line of relatedLinks) {
+          const linkPath = line.match(/\(([^)]+)\)$/)?.[1];
+          if (linkPath) allowedInternalPaths.add(linkPath);
+        }
       }
     } catch (e) {
       console.warn("Vector search skipped for internal links:", e);
@@ -180,16 +187,19 @@ VOICE & BRAND:
 - Titles must survive the site's fixed suffix. Rendered titles append " | GUIA NEGOCIOS" (16 characters), and the audit flags anything over 70, so TITLE_ES and TITLE_EN must EACH be 40-54 characters. Cut the subtitle after a colon rather than exceed that.
 - Bilingual parity: ES and EN versions must be equal in depth — native writing, not translation flavor.
 - Trust signals: real dollar amounts, IRS/SBA form numbers, filing timelines, official citations. Zero invented statistics.
+- COLOUR PALETTE LOCK: any HTML/CSS you write may only use #1B4E2B, #F0C850, #1A2E35, #F2F7F4, #1E2A2F, #D92D3C plus Tailwind neutral utilities (slate-*, white, black/10). Blues (#2563EB, #3B82F6), violets (#7C3AED) and every other hex are forbidden.
+- INTERNAL LINKS: the ONLY internal URLs you may write are the ones listed under "Internal Linking Requirements" below, plus /es/contact/ and /en/contact/. Never invent, translate or shorten a path — anything else returns a 404 on the live site.
 - Nationwide scope with Knoxville roots; closing CTA mentions both.
 - Never claim to be a law firm or CPA; say "we guide you and connect you with licensed professionals" for legal/tax filing topics.
 
 ARTICLE SPECIFICATION:
 - 2,000-3,500 words per language version. Short paragraphs (2-3 sentences max).
 - AEO: immediately under each H2, a 1-2 sentence direct-answer definition (optimized for Google AI Overviews / Perplexity / ChatGPT).
-- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, "## Ejemplos Prácticos y Casos de Estudio" (2 cases with Solución Aplicada / Resultado Clave), "## Errores Críticos que Debe Evitar" (with real penalties), closing CTA to /es/contact and /en/contact, and "## Fuentes Oficiales y Recursos Consultados" (ES) / "## Official Sources & Authoritative References" (EN) with 4-6 verified links (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue, dnb.com).
-- Embed exactly 2 image placeholders in the body using these EXACT tokens (replaced with real stock photos afterwards):
-  ![IMG_SLOT_1](IMG_SLOT_1)
-  ![IMG_SLOT_2](IMG_SLOT_2)
+- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, "## Ejemplos Prácticos y Casos de Estudio" (2 cases with Solución Aplicada / Resultado Clave), "## Errores Críticos que Debe Evitar" (with real penalties), closing CTA to /es/contact/ and /en/contact/, and "## Fuentes Oficiales y Recursos Consultados" (ES) / "## Official Sources & Authoritative References" (EN) with 4-6 verified links (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue, dnb.com).
+- Embed exactly 2 image placeholders in the body using these EXACT tokens, each with your own alt text written in that body's language:
+  Spanish body: ![descripción breve en español](IMG_SLOT_1) and ![descripción breve en español](IMG_SLOT_2)
+  English body: ![brief English description](IMG_SLOT_1) and ![brief English description](IMG_SLOT_2)
+  Never reuse an English caption in the Spanish body.
 - Embed 2-3 custom HTML/CSS infographic components (metric grids, bar charts, checklists, timelines). All HTML flush to column 0. Vary light theme (white card, slate border) and dark theme (#1A2E35 card, #F0C850 gold accents). Vary placement naturally per article — never adjacent to an image, and leave at least one prose-only H2 section between two visual sections.
 - Provide a 2-4 word English photo search term for the cover image related to the topic.${relatedLinksText}
 
@@ -248,10 +258,20 @@ Generate the complete draft now.`;
     let contentEn = parsed.contentEn;
     bodyImages.forEach((img, i) => {
       if (!img) return;
-      const md = `![${img.alt}](${img.url})`;
-      contentEs = contentEs.replace(`![IMG_SLOT_${i + 1}](IMG_SLOT_${i + 1})`, md);
-      contentEn = contentEn.replace(`![IMG_SLOT_${i + 1}](IMG_SLOT_${i + 1})`, md);
+      const slot = new RegExp(`!\\[([^\\]]*)\\]\\(IMG_SLOT_${i + 1}\\)`, "g");
+      const fill = (_match: string, alt: string): string => `![${alt || img.alt}](${img.url})`;
+      contentEs = contentEs.replace(slot, fill);
+      contentEn = contentEn.replace(slot, fill);
     });
+
+    // Unwrap any internal link the model invented (keep the anchor text).
+    const keepAllowedLinks = (markdown: string): string =>
+      markdown.replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, (match, label: string, path: string) => {
+        const normalised = path === "/" ? path : path.replace(/\/$/, "") + "/";
+        return allowedInternalPaths.has(normalised) ? `[${label}](${normalised})` : label;
+      });
+    contentEs = keepAllowedLinks(contentEs);
+    contentEn = keepAllowedLinks(contentEn);
 
     // 6. Save as DRAFT for human review (never auto-publish)
     const publishDate = new Date().toISOString().split("T")[0];

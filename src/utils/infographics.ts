@@ -15,8 +15,6 @@ export const BRAND_DESIGN_TOKENS = {
   accent: '#F0C850',      // Golden Yellow / Amber (Highlights, metrics, stats)
   dark: '#1A2E35',        // Slate Navy / Charcoal (Headings, dark cards, strong contrast)
   light: '#F2F7F4',       // Mint Soft White (Light cards, solution boxes)
-  blue: '#2563EB',        // Electric Royal Blue (Banking, international trade)
-  purple: '#7C3AED',      // Royal Violet (Strategy, tech, innovation)
   danger: '#D92D3C',      // Crimson Red (Risks, mistakes, wrong way, penalties)
   dangerBg: '#fef2f2',    // Light red card background
   dangerBorder: '#fecaca',// Red border
@@ -24,6 +22,21 @@ export const BRAND_DESIGN_TOKENS = {
   textSlate: '#475569',   // Slate secondary text
   borderLight: '#e2e8f0'  // Clean border line
 };
+
+/**
+ * The only hex colours an AI-generated infographic may contain.
+ * Every other value is off-system: the site palette is six tokens
+ * (docs/03-styling-and-i18n.md), so free-form AI colours such as
+ * #2563EB or #7C3AED read as another brand's design.
+ */
+export const BRAND_PALETTE = [
+  BRAND_DESIGN_TOKENS.primary,
+  BRAND_DESIGN_TOKENS.accent,
+  BRAND_DESIGN_TOKENS.dark,
+  BRAND_DESIGN_TOKENS.light,
+  BRAND_DESIGN_TOKENS.textDark,
+  BRAND_DESIGN_TOKENS.danger,
+] as const;
 
 /**
  * Returns complete AI instructions for generating rich, executive-grade SVG infographics
@@ -37,6 +50,15 @@ You are an elite corporate graphic designer and senior editor for GUIA DE NEGOCI
 STRICT ZERO-EMOJI POLICY:
 - NEVER use informal unicode emojis in headings, lists, callouts, or visual cards.
 - ALWAYS use crisp inline SVG vector icons, sleek rounded numeral badges, or clean typography badges.
+
+COLOUR PALETTE LOCK (MANDATORY - NO EXCEPTIONS):
+- The ONLY colours allowed in any HTML/CSS/SVG you write are these six hex values:
+  ${BRAND_PALETTE.join('  ')}
+- Plus Tailwind neutral utility classes only (slate-50/100/200/600/900, white, black/10, white/10).
+- FORBIDDEN: any other hex code. Specifically banned because previous drafts used them: #2563EB, #3B82F6, #1D4ED8 (blues) and #7C3AED, #8B5CF6 (violets), #10B981, #EF4444 variants not listed above.
+- Do NOT use Tailwind colour classes outside the neutral scale (no bg-blue-*, text-indigo-*, from-purple-*, etc.).
+- Need a second colour for a chart series or a numeral badge? Use the dark charcoal ${BRAND_DESIGN_TOKENS.dark} or the soft mint ${BRAND_DESIGN_TOKENS.light}. Never invent a new hue.
+- If you are unsure whether a colour is on-brand, use ${BRAND_DESIGN_TOKENS.primary}.
 
 STATISTICS AND SOURCES (MANDATORY):
 - NEVER invent a statistic, percentage, dollar figure, growth rate, success rate, or "study" result.
@@ -88,11 +110,11 @@ Métricas Clave e Impacto Económico
 <div class="text-xs text-slate-600 font-medium">[[ETIQUETA DE LA MÉTRICA 1]]</div>
 </div>
 <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
-<div class="text-3xl font-extrabold text-[#2563EB] mb-1">[[CIFRA 2]]</div>
+<div class="text-3xl font-extrabold text-[#1A2E35] mb-1">[[CIFRA 2]]</div>
 <div class="text-xs text-slate-600 font-medium">[[ETIQUETA DE LA MÉTRICA 2]]</div>
 </div>
 <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
-<div class="text-3xl font-extrabold text-[#7C3AED] mb-1">[[CIFRA 3]]</div>
+<div class="text-3xl font-extrabold text-[#1B4E2B] mb-1">[[CIFRA 3]]</div>
 <div class="text-xs text-slate-600 font-medium">[[ETIQUETA DE LA MÉTRICA 3]]</div>
 </div>
 </div>
@@ -140,11 +162,11 @@ Impacto Económico y Métricas Clave
 <div class="space-y-3.5">
 <div>
 <div class="flex justify-between text-xs font-semibold mb-1 text-slate-600"><span>[[SERIE 1]]</span><span>[[VALOR 1]]</span></div>
-<div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-400 rounded-full" style="width: [[% 1]];"></div></div>
+<div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-[#F0C850] rounded-full" style="width: [[% 1]];"></div></div>
 </div>
 <div>
-<div class="flex justify-between text-xs font-semibold mb-1 text-[#2563EB]"><span>[[SERIE 2]]</span><span>[[VALOR 2]]</span></div>
-<div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-[#2563EB] rounded-full" style="width: [[% 2]];"></div></div>
+<div class="flex justify-between text-xs font-semibold mb-1 text-[#1A2E35]"><span>[[SERIE 2]]</span><span>[[VALOR 2]]</span></div>
+<div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-[#1A2E35] rounded-full" style="width: [[% 2]];"></div></div>
 </div>
 <div>
 <div class="flex justify-between text-xs font-semibold mb-1 text-[#1B4E2B]"><span>[[SERIE 3]]</span><span>[[VALOR 3]]</span></div>
@@ -166,15 +188,15 @@ Evolución de Líneas de Crédito Corporativo
 <div class="space-y-3.5">
 <div>
 <div class="flex justify-between text-xs font-semibold mb-1 text-slate-300"><span>Tier 1: Proveedores Net-30 Iniciales</span><span>$1,000 - $5,000</span></div>
-<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-amber-400 rounded-full" style="width: 35%;"></div></div>
+<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-[#F0C850]/40 rounded-full" style="width: 35%;"></div></div>
 </div>
 <div>
 <div class="flex justify-between text-xs font-semibold mb-1 text-slate-300"><span>Tier 2: Tarjetas Comerciales de Tienda</span><span>$5,000 - $25,000</span></div>
-<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-blue-400 rounded-full" style="width: 65%;"></div></div>
+<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-[#F0C850]/70 rounded-full" style="width: 65%;"></div></div>
 </div>
 <div>
 <div class="flex justify-between text-xs font-semibold mb-1 text-[#F0C850]"><span>Tier 3: Líneas de Crédito Bancarias Revolventes</span><span>$50,000 - $250,000+</span></div>
-<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-emerald-400 rounded-full" style="width: 95%;"></div></div>
+<div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden"><div class="h-full bg-[#F0C850] rounded-full" style="width: 95%;"></div></div>
 </div>
 </div>
 </div>
@@ -192,12 +214,12 @@ Evolución de Líneas de Crédito Corporativo
 <p class="text-xs text-slate-600 leading-relaxed">Estudio de mercado, modelo financiero y propuesta de valor.</p>
 </div>
 <div class="bg-white p-4 rounded-xl border border-slate-200 relative shadow-xs">
-<div class="w-7 h-7 rounded-full bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center mb-2.5 shadow-xs">2</div>
+<div class="w-7 h-7 rounded-full bg-[#1A2E35] text-white text-xs font-bold flex items-center justify-center mb-2.5 shadow-xs">2</div>
 <strong class="block text-sm text-[#1A2E35] mb-1">Fase 2: Formalización</strong>
 <p class="text-xs text-slate-600 leading-relaxed">Registro de LLC, trámite de EIN y apertura de cuenta bancaria.</p>
 </div>
 <div class="bg-white p-4 rounded-xl border border-slate-200 relative shadow-xs">
-<div class="w-7 h-7 rounded-full bg-[#7C3AED] text-white text-xs font-bold flex items-center justify-center mb-2.5 shadow-xs">3</div>
+<div class="w-7 h-7 rounded-full bg-[#F0C850] text-[#1A2E35] text-xs font-bold flex items-center justify-center mb-2.5 shadow-xs">3</div>
 <strong class="block text-sm text-[#1A2E35] mb-1">Fase 3: Operación</strong>
 <p class="text-xs text-slate-600 leading-relaxed">Lanzamiento de marketing, facturación formal y atracción de clientes.</p>
 </div>

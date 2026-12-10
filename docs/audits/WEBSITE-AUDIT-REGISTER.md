@@ -787,3 +787,34 @@ Method: read-only repo/CI/GSC/Firestore checks first, then approved fixes. Every
 **Owner-only items, unchanged:** Brave key absent (Friday/Saturday prospecting stays at 0 findings), DMARC absent, privacy/terms 404 in all four variants, Pexels key rotation, PITR + delete-protection off, and the unverified marketing claims (15% promo in LP templates, "15+" metric, named testimonials, FAQ payment-crediting claim).
 
 **Lesson worth keeping:** a build is a snapshot, not a live view. Green CI on `main` only proves that what was pushed deployed — it says nothing about Firestore edits made afterwards. Compare the newest document `updatedAt` against the newest hosting release before trusting the live site.
+
+## Batch 12 — 2026-12-10 AI draft quality: the generator, not the post
+
+Method: the owner generated one post from the admin draft generator (sales tax /
+SUT-8), published it, and asked why the AI keeps producing these defects. The
+post was audited field by field against the live site, then each defect was
+traced back to the code that permitted it.
+
+| ID | Sev | Finding | Resolution |
+| :--- | :--- | :--- | :--- |
+| F-A74 | **P1** | **The AI invented four internal links that 404.** The draft linked `/es/contabilidad-para-restaurantes`, `/es/licencia-comercial-knox-county`, `/en/restaurant-accounting` and `/en/knox-county-business-license` — well-translated guesses for real posts that live at `/…/blog/…-guia-completa/`, `/…/blog/guia-licencia-comercial-condado-knox-tennessee/`, `/…/blog/restaurant-accounting-complete-guide/` and `/…/blog/knox-county-business-license-guide-tennessee/`. Nothing validated them: the prompt never listed real URLs, and no post-generation check existed. | **FIXED in source** — new `src/utils/internal-links.ts` builds an allowlist of every real path (published `blogs` slugs + static pages) and `repairInternalLinks()` rewrites trailing-slash variants to canonical and unwraps any unknown path to plain text. The admin generator now injects the allowlist into the prompt and reports how many invented links it removed; `contentEngine` filters against the vector-matched real URLs. Post repaired in Firestore. |
+| F-A75 | **P2** | **The Spanish article carried a bullring photo with an English caption.** The body image was fetched *before* the article existed, with the query `${topic} strategy analysis`, and the stock photographer's English alt text was pasted verbatim into both language bodies. Pexels returned La Plaza de Toros de Las Ventas, Madrid. | **FIXED in source** — the model now emits the photo search term (`===IMAGE_SEARCH===`) and writes its own alt text per language into an `IMG_SLOT_1` token; `isOffTopicPhoto()` in `unsplash.ts` rejects an explicit blocklist of unrelated subjects (bullfighting, stadiums, landmarks, landscapes). The post's image was replaced with a tax-documents photo and localized alt text. |
+| F-A76 | P3 | **Off-brand blue and violet in an infographic.** The post used `#2563EB` ×3 and `#7C3AED` ×2 per language. Cause: `BRAND_DESIGN_TOKENS` in `infographics.ts` *defined* `blue` and `purple` as approved accents, and the archetype templates printed them — the model copied the examples exactly as instructed. | **FIXED** — both tokens removed; the archetype templates (metric grid, bar chart, dark tier card, flow map) now use only `#1B4E2B`, `#1A2E35`, `#F0C850`, `#F2F7F4` and neutral `slate`/`white/10` utilities. A **COLOUR PALETTE LOCK** block lists the six permitted hex values, bans blues/violets and non-neutral Tailwind colour classes, and is now in `getInfographicSystemPrompt()` *and* `getBrandVoicePrompt()` so every surface inherits it. Post repainted. |
+| F-A77 | **P2** | **The Spanish post had no meta description.** The admin generator emitted one `===META_DESC===` block, which was stored as `metaDesc` (the English field) only; `/es/` pages read `metaDescEs`. This was the "remaining gap" carried in F-A72. | **FIXED** — the generator now emits `===META_DESC_ES===` and `===META_DESC_EN===`, the parser understands all three forms (legacy `META_DESC` still parses for old drafts) and writes both fields. `metaDescEs` added to this post at 146 chars. |
+| F-A78 | P3 | **Publishing is still not deploying.** The post was created 02:19Z, after the 01:59Z hosting release, so both URLs served the `noindex` shell (canonical `/es/blog/view/`) and neither was in the sitemap. This is F-A71 recurring on a new document. | **PARTIAL** — the post now builds as a real static page: both URLs rendered, canonical correct, no `noindex`, sitemap **42 → 44** URLs. The underlying trap is still open: a publish in Firestore does not deploy. Not fixed in the UI this pass. |
+
+**Root cause, one sentence:** every one of these defects is a *missing
+constraint* — the prompt described what to write but never supplied the facts it
+must not invent (real URLs, real palette) or the checks to catch a bad guess.
+
+**Post repair evidence (`blogs/tD7GXvrwSYS2aYzG7TGr`, backup
+`~/guianegocios-backups/sales-tax-post-pre-repair-2026-12-09.json`):** invented
+links 4 → 0 (all four destinations return **200** live); bullring image → tax
+documents photo, ES alt now Spanish; `#2563EB` 6 → 0, `#7C3AED` 2 → 0, remaining
+hexes are `#1B4E2B #1A2E35 #F2F7F4 #F0C850 #D92D3C` plus the risk-card pair;
+`metaDescEs` absent → 146 chars. Content facts (7.00% state rate, ≤2.75% local
+option, $1,600 single-article base, SUT-8 / TNTAP) were re-verified against
+tn.gov and left untouched.
+
+**Verification:** `astro build` clean, 64 pages; `tsc --noEmit` clean in
+`functions/`; functions deploy still pending owner action (F-A73).

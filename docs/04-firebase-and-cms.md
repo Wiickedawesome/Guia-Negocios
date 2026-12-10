@@ -53,6 +53,21 @@ Each document in the `blogs` collection represents a bilingual blog article.
 > display). To check: run a build and grep `<title>` in `dist/`, or read the length in the
 > admin blog editor before saving.
 
+> **Editing these fields is not publishing — and publishing is not deploying.** Astro renders
+> the blog from Firestore at **build time**. Setting `status: "Published"` in the admin UI only
+> changes the document; the live site keeps serving the previous build until `main` is pushed
+> and CI deploys hosting. Until then the slug resolves to a **`noindex` shell** (canonical
+> `/es/blog/view/`) and stays out of the sitemap. Always confirm a publish by checking that the
+> URL is present in `https://guianegocios.net/sitemap-0.xml`. This has caused two separate
+> incident batches (F-A71, F-A78).
+
+> **Bilingual meta descriptions are two fields.** `metaDesc` is the **English** description and
+> `metaDescEs` the **Spanish** one; `/es/` pages read `metaDescEs` and fall back to a derived
+> excerpt of `contentEs` when it is empty. The admin draft generator requests both
+> (`===META_DESC_ES===` / `===META_DESC_EN===`), but the editor form still exposes only
+> `metaDesc` — set `metaDescEs` manually when retitling or rewriting a Spanish post.
+
+
 ---
 
 ## 2b. Other Firestore Collections

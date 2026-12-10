@@ -277,6 +277,17 @@ export async function searchUnsplashPhotos(query: string, page = 1, perPage = 12
 export const searchPhotos = searchUnsplashPhotos;
 
 /**
+ * Subjects that are never appropriate for a business/tax article, however
+ * well they score on a keyword match. A sales-tax post once shipped a
+ * bullring photo because the stock search matched nothing better.
+ */
+const OFF_TOPIC_PHOTO_PATTERN = /\b(bullfight|bullring|toros|matador|plaza de toros|stadium|football|soccer|basketball|concert|festival|parade|landmark|cathedral|castle|sunset|sunrise|beach|mountain|wildlife|animal|flower|food|recipe|wedding|fashion|model|portrait of a woman smiling)\b/i;
+
+function isOffTopicPhoto(alt: string): boolean {
+  return OFF_TOPIC_PHOTO_PATTERN.test(alt);
+}
+
+/**
  * Gets a guaranteed UNIQUE photo (via Unsplash, Pexels, or Curated Pool) that has never been used on any blog post
  */
 export async function getUniqueUnsplashPhoto(topic: string, blogId?: string): Promise<{ url: string; alt: string; photoId: string }> {
@@ -293,8 +304,9 @@ export async function getUniqueUnsplashPhoto(topic: string, blogId?: string): Pr
         for (const item of (data.results || [])) {
           const rawUrl = item.urls?.regular ? `${item.urls.regular}&w=1200&q=80&auto=format&fit=crop` : (item.urls?.full || '');
           const key = cleanPhotoUrl(rawUrl);
+          const alt = item.alt_description || item.description || `High quality photo for ${topic}`;
+          if (isOffTopicPhoto(alt)) continue;
           if (!usedPhotos.has(key) && !usedPhotos.has(item.id)) {
-            const alt = item.alt_description || item.description || `High quality photo for ${topic}`;
             await markPhotoAsUsed({ id: item.id, url: rawUrl, alt, topic, blogId, provider: 'unsplash' });
             return { url: rawUrl, alt, photoId: item.id };
           }
@@ -310,6 +322,7 @@ export async function getUniqueUnsplashPhoto(topic: string, blogId?: string): Pr
     try {
       const pexelsResults = await searchPexelsPhotos(topic, 1, 20);
       for (const item of pexelsResults) {
+        if (isOffTopicPhoto(item.alt)) continue;
         const key = cleanPhotoUrl(item.url);
         if (!usedPhotos.has(key) && !usedPhotos.has(item.id)) {
           await markPhotoAsUsed({ id: item.id, url: item.url, alt: item.alt, topic, blogId, provider: 'pexels' });
