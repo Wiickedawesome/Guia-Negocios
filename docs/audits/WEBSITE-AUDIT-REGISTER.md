@@ -662,13 +662,13 @@ links; all JSON-LD parses.
 
 **Still open — owner action (cannot be fixed from the repo):**
 
-- **Pexels key rotation.** The key in `.env` still authenticates (HTTP 200) and is in public history (`fc7c23c`, `e22f729`). Pexels exposes no rotation API; reissue via onboarding / `api@pexels.com`, then update `.env` + Admin → Settings.
-- **DMARC.** `_dmarc.guianegocios.net` has no TXT (SPF + Google DKIM are present, mail sends via `smtp.gmail.com`). Start with `p=none` + a reporting address.
+- ~~**Pexels key rotation.**~~ **ACCEPTED RISK 2026-12-11.** The key still authenticates (HTTP 200) and is in public history (`fc7c23c`, `e22f729`); it is byte-identical to `settings/admin.pexelsKey`. Pexels exposes **no key-management or revocation endpoint** and the owner confirmed the account offers no rotation control. Blast radius measured: the API is **read-only** (`POST /v1/collections` → 404), the account has **0 collections**, and the key appears in **0** occurrences across `dist/`, `src/`, `public/` and live pages. Residual impact = search-quota theft (25,000/month). Full detail in `console-config-audit-2026-12-11.md` §6.6.
+- ~~**DMARC.**~~ **FIXED 2026-12-11** — `_dmarc` TXT = `v=DMARC1; p=quarantine; rua=mailto:info@guianegocios.net; fo=1`, verified on the authoritative NS and `8.8.8.8`. `p=quarantine` is safe because the only sender is Google-authenticated and SPF+DKIM both align. CAA (`0 issue "pki.goog"`) also added.
 - **Privacy / terms pages.** `/privacy/`, `/es/privacidad/`, `/en/privacy/`, `/terms/` all 404; the consent banner has no policy link. Policy wording is a legal/business decision — do not invent it.
-- **Brave Search API key** (`settings/admin.braveKey`) — without it Friday/Saturday prospecting reports `findings: 0` forever.
+- ~~**Brave Search API key**~~ **FIXED 2026-12-11** — `settings/admin.braveKey` saved and verified (HTTP 200 on `api.search.brave.com`). Read at call time, so no deploy was needed. The Fri/Sat sweep can now populate `backlink-prospects`.
 - **F-A4 / F-A12 / F-A13 / F-A14 / F-A23 / F-A26-live** — unchanged: 15% promo in LP templates, "15+" metric, named testimonials, "we credit prior standalone services" claim, EN/ES FAQ scope drift, live LP comparison table ("$300+/hora", "Garantizado", "Tarifas fijas").
-- **Heading-order skips** on Firestore-stored content (15 posts + 1 LP) — content-level, would require rewriting stored HTML.
-- **OPTIONAL_GOOGLE_ANALYTICS / infra:** GA4 reporting unverified (local SA lacks property permission); PITR and delete-protection remain off; PageSpeed API returned 429 during this pass; one `mail` doc from 2026-08-13 has no delivery state.
+- ~~**Heading-order skips** on Firestore-stored content (15 posts + 1 LP)~~ **FIXED 2026-12-11** (`11a8a3f`) — 46 `h3/h4/h5` tags across 9 documents re-levelled to `nearest shallower ancestor + 1`, plus the blog sidebar "Table of Contents" changed `h3` → `h2`. Verified: only heading level digits changed, all field lengths identical, repair idempotent, and a build scan reports **0 skips on all 53 public pages**. Only the 12 `noindex` admin pages still jump `h1→h3` (P4, by design).
+- **OPTIONAL_GOOGLE_ANALYTICS / infra:** GA4 reporting unverified (local SA lacks property permission); ~~PITR and delete-protection remain off~~ **both ENABLED 2026-12-11** (PITR 604800s + `DELETE_PROTECTION_ENABLED`); PageSpeed API returned 429 during this pass; one `mail` doc from 2026-08-13 has no delivery state.
 
 **⚠️ Functions are NOT deployed for this batch.** `firebase projects:list` returns "credentials are no longer
 valid" — the CLI needs `firebase login --reauth` (owner-only, interactive). Hosting deploys ride CI on push.

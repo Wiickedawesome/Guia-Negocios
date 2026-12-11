@@ -130,6 +130,16 @@ Google's 30-day purge window, after which the UID is gone for good.
 **Result: the project has exactly one API key**, `Browser key (referrer restricted)` /
 `0795c545-…`.
 
+### Third-party API keys (not GCP)
+
+Separate from the Cloud API keys above, two third-party keys live in Firestore
+`settings/admin` and are read at call time — **no deploy is required to change them**.
+
+| Field | Consumer | State 2026-12-11 |
+| :--- | :--- | :--- |
+| `braveKey` | `functions/src/seo/search.ts` (Fri/Sat prospecting) | **set + verified HTTP 200** |
+| `pexelsKey` | `contentEngine`, `dataJournalism`, admin editor image search | **accepted risk** (§6.6) |
+
 ## 3b. CI build credential — fixed 2026-12-11
 
 The hosting build previously could not read Firestore through the Admin SDK, because the
@@ -216,19 +226,32 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
      file and `firebase deploy --only extensions` will fail until it is recreated. The file
      contains only a secret *reference*, not a secret, so recreating it is safe.
 4. **Privacy / Terms pages** still return 404 in every locale.
-5. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
-6. **Pexels key — re-measured 2026-12-11, NOT rotated.** `settings/admin.pexelsKey` is
-   **byte-identical** to the `DEFAULT_PEXELS_KEY` that was removed from the tree in `e22f729`
-   (same SHA-256) and therefore still readable in public git history. Verified live: the key
-   still authenticates, `GET /v1/search` → **HTTP 200**, `X-Ratelimit-Remaining: 24997`/25000.
-   Pexels publishes **no key-management or revocation endpoint** — the documentation offers only
-   *request an API key* (`pexels.com/api`) and `api@pexels.com` for quota/abuse matters. So this
-   cannot be fixed from code or from our side:
-   - **Owner action:** request a fresh key at `pexels.com/api`, paste it into
-     **Admin → Settings → Pexels**, and optionally email `api@pexels.com` to have the old key
-     invalidated.
-   - **Impact while it stays:** search-quota theft only (25,000 calls/month). The key is
-     read-only, its only consumer is the admin blog editor's image search, and it never reaches
-     `dist/` or any public page.
+5. ~~**Brave Search API key**~~ — **resolved 2026-12-11.** `settings/admin.braveKey` saved and
+   verified against the live API (`GET api.search.brave.com/res/v1/web/search` → **HTTP 200**).
+   `functions/src/seo/search.ts` reads it from Firestore at call time, so no deploy was needed.
+   The Fri/Sat prospecting sweep now has a working backend, so `backlink-prospects` can populate
+   on its next scheduled run instead of reporting `findings: 0`.
+6. **Pexels key — ACCEPTED RISK (2026-12-11, owner decision).** `settings/admin.pexelsKey` is
+   **byte-identical** to the `DEFAULT_PEXELS_KEY` removed from the tree in `e22f729`, so it remains
+   readable in public git history. **It cannot be rotated:** Pexels exposes no key-management or
+   revocation endpoint (documentation offers only *request an API key* at `pexels.com/api` and
+   `api@pexels.com` for quota/abuse). The owner attempted a replacement and confirmed the account
+   offers no rotation control, and accepted the residual risk.
+
+   **Blast radius, measured 2026-12-11 — read-only, no account data, no billing surface:**
+
+   | Capability | Result |
+   | :--- | :--- |
+   | `GET /v1/search`, `/v1/curated`, `/v1/photos/:id`, `/v1/videos/search` | 200 |
+   | `GET /v1/collections` (the account's own) | 200 — **0 collections**, nothing private to expose |
+   | `POST /v1/collections` (write attempt) | **404** — the API is read-only |
+
+   **Exposure check:** 0 occurrences in `dist/`, `src/`, `public/`, and on `\`, `/en/`,
+   `/admin/blog/`. The key lives only in git history and Firestore.
+
+   **Residual impact = search-quota theft** (25,000 calls/month). Accepted because there is no
+   write path, no account data behind the key, and no payment method reachable through the API.
+   Re-visit only if Pexels introduces key management, or if a quota exhaustion ever breaks the
+   admin editor's image search.
 7. **Optional DMARC follow-up:** send one message from `info@guianegocios.net` to a Gmail address
    and confirm the received headers carry `spf=pass`, `dkim=pass` and `dmarc=pass`.
