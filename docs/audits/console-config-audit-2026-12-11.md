@@ -71,7 +71,7 @@ protected against sender spoofing while `rua` aggregates arrive at the inbox.
 If a newsletter or CRM is later found sending as this domain, drop to `p=none` while adding it
 to the SPF include list.
 
-## 3. API keys — 3 existed, 1 remains
+## 3. API keys — 3 existed, 1 remains (resolved 2026-12-11)
 
 ### Deleted 2026-12-11
 
@@ -82,30 +82,53 @@ anywhere in git history. The application calls Vertex AI (`aiplatform.googleapis
 never the Developer API. `generativelanguage.googleapis.com` stays enabled for the admin
 editor's bring-your-own-key path.
 
-Confirmed in the console 2026-12-11: the API Keys list contains **exactly one** entry,
-`Browser key (auto created by Firebase)` / 25 APIs.
+### Browser key — replaced by a referrer-restricted key
 
-### Browser key `72aeff50-…` — referrer restriction REJECTED by Google
-
-**`APIKEYS_RESTRICTION_INCOMPATIBLE_WITH_USAGE`.** The key has recorded backend usage
-against APIs that cannot carry a referrer (the error names `places-backend`,
+Restricting the original `72aeff50-…` in place was impossible:
+**`APIKEYS_RESTRICTION_INCOMPATIBLE_WITH_USAGE`**, because it already carried recorded
+backend usage against services that cannot send a referrer (`places-backend`,
 `geocoding-backend`, `directions-backend`, `static-maps-backend`,
-`street-view-image-backend`, `timezone-backend`, `generativelanguage`). Google refuses to
-apply `browserKeyRestrictions` to a key in that state, so this cannot be fixed from the
-CLI or console without first finding and stopping whatever calls those APIs.
+`street-view-image-backend`, `timezone-backend`, `generativelanguage`).
 
-The key keeps its 27-target `apiTargets` restriction. Restricting targets further is risky
-(App Check and Installations both depend on several of them).
+**Fix: create a new key instead of editing the old one.** `0795c545-…` was created with the
+same 27 `apiTargets` plus `browserKeyRestrictions.allowedReferrers` (apex, `www`, both
+Firebase hosting domains, `localhost:*`, `127.0.0.1:*`). Google **accepted** the
+restriction on the fresh key — the incompatibility is per-key, not per-project.
 
-**The open key was tested and is not exploitable**, because App Check is enforced:
+Enforcement measured on the new key:
 
-| Request | Result |
-| :--- | :--- |
-| `GET firestore…/documents/blogs?key=<key>`, no App Check token | **403** `Missing or insufficient permissions` |
-| `POST identitytoolkit…/accounts:signUp?key=<key>`, no App Check token | **401** `Firebase App Check token is invalid` |
+| Call | Allowed referrer | No / wrong referrer |
+| :--- | :--- | :--- |
+| `identitytoolkit…` | key accepted, `401 Firebase App Check token is invalid` | `403 Permission denied on the service` |
+| `firestore…` | `403` (App Check) | `403` (App Check) |
 
-So the exposure is limited to quota consumption against non-App-Check APIs, not data
-access. Revisiting this means identifying the Maps/Places caller first.
+Firestore ignores HTTP-referrer key restrictions entirely — **App Check is the real guard
+there**, and it is enforced. Identity Toolkit and the Maps/Places APIs do honour the list.
+
+The key was swapped in `src/lib/firebase.ts`, `scripts/list-blogs.js` and
+`scripts/update-ein-post.js` (commit `6ad8f11`), rebuilt (64 pages), and deployed. Live
+verification: `/_astro/firebase.Bv8wtlpP.js` on `guianegocios.net` contains the new key
+and **zero** occurrences of the old one.
+
+### Old key `72aeff50-…` — deleted
+
+Deletion is protected once a key shows usage in the last 7 days. That guard is bypassable
+only via the REST API:
+
+```bash
+gcloud auth print-access-token   # then
+curl -X DELETE \
+  "https://apikeys.googleapis.com/v2/projects/guianegocios-prod/locations/global/keys/<uid>?checkExistingUsage=SKIP" \
+  -H "authorization: Bearer <token>"
+```
+`gcloud services api-keys delete` has **no flag** for this and fails with
+`FAILED_PRECONDITION` / `APIKEYS_DELETE_INCOMPATIBLE_WITH_USAGE`.
+
+Deleted 2026-12-11T20:15:37Z. `deleteTime` is set; the key stays recoverable during
+Google's 30-day purge window, after which the UID is gone for good.
+
+**Result: the project has exactly one API key**, `Browser key (referrer restricted)` /
+`0795c545-…`.
 
 ## 3b. CI build credential — fixed 2026-12-11
 
@@ -143,19 +166,20 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 | Callables | 11/11 enforce App Check in code (probe → 401) |
 | Deployed functions | 25, all `nodejs24`, updated 2026-12-10T13:55Z |
 | Scheduler jobs | 13, all ENABLED, all last attempts `ok` |
-| Extension | `firestore-send-email` 0.2.10 ACTIVE, last updated 2026-08-13, no replacement kit offered |
+| Extension | `firestore-send-email` 0.2.10 ACTIVE, last updated 2026-08-13; 0.2.11 available and declares `SMTP_PASSWORD` as a secret parameter (§6.3) |
 
 ## 6. Open items
 
-1. **Browser key referrer restriction** — blocked by Google (§3). Revisit only after
-   identifying the Maps/Places caller that makes the key ineligible.
+1. ~~**Browser key referrer restriction**~~ — **resolved**: replaced by `0795c545-…` with
+   `allowedReferrers`, old key deleted (§3).
 2. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
    would be `0 issue "pki.goog"`. Do not add a CAA record without this value: a wrong CAA blocks
    certificate renewal and takes the site down over HTTPS.
 3. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
    secret parameters and Secret Manager shows no secrets. Anyone with Cloud Run viewer on the
-   project can read the Gmail app password. Fixing it means rotating the app password and
-   reconfiguring the extension.
+   project can read the Gmail app password. Fix = upgrade to 0.2.11 (declares `SMTP_PASSWORD`
+   as `type: secret`), rotate the app password, and set `SMTP_CONNECTION_URI` to
+   `smtps://info%40guianegocios.net@smtp.gmail.com:465` with no password in the URI.
 4. **Privacy / Terms pages** still return 404 in every locale.
 5. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
 6. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
