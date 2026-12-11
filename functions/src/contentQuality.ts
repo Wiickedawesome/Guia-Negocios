@@ -70,6 +70,33 @@ export interface ArticleAudit {
   violations: string[];
 }
 
+/**
+ * Words that mark an H2 as the official-sources block, in either language.
+ *
+ * This is THE definition — the repair and repair-verification scripts import it
+ * from the compiled module rather than keeping their own copies, because three
+ * different narrow regexes is exactly how three posts ended up with two sources
+ * sections each ("Official Resources" was invisible to a matcher that only knew
+ * the word "sources").
+ *
+ * "Trade Reference Verification" must NOT match, so a bare "reference" is not
+ * enough: English needs the qualifier, Spanish uses unambiguous nouns.
+ */
+export function isSourcesHeading(line: string): boolean {
+  if (!/^##\s+/.test(line)) return false;
+  const text = line.replace(/^##\s+/, '').toLowerCase();
+  if (/\b(fuentes|referencias)\b/.test(text)) return true;
+  if (/(official|authoritative)\s+(sources?|references?|resources?)/.test(text)) return true;
+  if (/recursos?\s+oficiales/.test(text)) return true;
+  return /^(sources?|references?|resources?)\b/.test(text);
+}
+
+const H2_HEADING = /^##\s+/;
+const FENCE = /^\s*```/;
+
+/** Box-drawing and arrow glyphs. Outside a fence these render as junk paragraphs. */
+const ASCII_ART = /[├└│┌┐┘┬┴┼─►←↑↓]/;
+
 /** Count words in markdown, ignoring HTML tags, code fences and table pipes. */
 export function countWords(markdown: string): number {
   const text = String(markdown || '')
@@ -150,8 +177,49 @@ export function auditArticle(
     }
   }
 
-  if (!/##\s+(Fuentes Oficiales|Official Sources)/i.test(body)) {
+  // --- Structural checks -------------------------------------------------
+  // These exist because a repair run appended sections to live articles and
+  // shipped two visible defects: sources stranded mid-article (sometimes
+  // duplicated), and ASCII diagrams that the renderer had no fence support for
+  // so they spilled out as paragraphs and table cells. A word count says
+  // nothing about any of that, so it has to be checked explicitly.
+  const lines = body.split('\n');
+  const h2Indexes: number[] = [];
+  const sourcesIndexes: number[] = [];
+  let fenceCount = 0;
+  let insideFence = false;
+  const strayArt: number[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    if (FENCE.test(line)) {
+      fenceCount += 1;
+      insideFence = !insideFence;
+      continue;
+    }
+    if (insideFence) continue;
+    if (H2_HEADING.test(line)) {
+      h2Indexes.push(i);
+      if (isSourcesHeading(line)) sourcesIndexes.push(i);
+    }
+    if (ASCII_ART.test(line)) strayArt.push(i + 1);
+  }
+
+  if (fenceCount % 2 === 1) {
+    violations.push(`unbalanced code fences: ${fenceCount} fence markers, one block never closed`);
+  }
+
+  if (sourcesIndexes.length === 0) {
     violations.push('missing the official-sources section');
+  } else if (sourcesIndexes.length > 1) {
+    violations.push(`${sourcesIndexes.length} official-sources sections; there must be exactly one`);
+  } else if (sourcesIndexes[0] !== h2Indexes[h2Indexes.length - 1]) {
+    const after = h2Indexes.filter((index) => index > (sourcesIndexes[0] ?? 0)).length;
+    violations.push(`official-sources section is not the last H2 (${after} section(s) follow it)`);
+  }
+
+  if (strayArt.length) {
+    violations.push(`${strayArt.length} ASCII-diagram line(s) outside a code fence (from line ${strayArt[0]})`);
   }
 
   return { words, meetsLength: words >= WORD_MIN, violations };

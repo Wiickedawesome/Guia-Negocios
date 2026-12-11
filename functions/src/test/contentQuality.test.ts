@@ -110,6 +110,42 @@ test('REGRESSION: a missing official-sources section is reported', () => {
   assert.ok(audit.violations.some((v) => v.includes('official-sources')));
 });
 
+test('REGRESSION: sections appended after the sources block are flagged', () => {
+  // Exactly what shipped to production: a repair appended new H2 sections to
+  // the end, leaving the sources block stranded in the middle of the article.
+  const body = `${validArticle()}\n## Sección añadida después\n\nContenido nuevo.`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('not the last H2')));
+});
+
+test('REGRESSION: a duplicate sources section is flagged', () => {
+  // The narrow "## Fuentes Oficiales" check missed an article whose existing
+  // heading was "Fuentes y Referencias Oficiales", so a second block was added.
+  const body = `${validArticle()}\n## Fuentes y Referencias Oficiales\n\n- [IRS](https://www.irs.gov)`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('exactly one')));
+});
+
+test('REGRESSION: ASCII diagrams outside a code fence are flagged', () => {
+  // The renderer used to have no fence support, so these glyphs became literal
+  // paragraphs and table cells. Outside a fence they are always a defect.
+  const body = `${validArticle()}\n[Búsqueda de Local]\n        ├─► Uso Permitido ──► [Certificado]`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('ASCII-diagram')));
+});
+
+test('ASCII diagrams inside a code fence are accepted', () => {
+  const body = `${validArticle()}\n\`\`\`\n[Búsqueda de Local]\n        ├─► Uso Permitido\n\`\`\``;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.deepEqual(audit.violations, []);
+});
+
+test('REGRESSION: an unbalanced code fence is flagged', () => {
+  const body = `${validArticle()}\n\`\`\`\nunterminated block`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('unbalanced code fences')));
+});
+
 test('image slot count must be exactly two', () => {
   const oneSlot = validArticle().replace('![descripción](IMG_SLOT_2)', '');
   const audit = auditArticle(oneSlot, { expectImageSlots: true });

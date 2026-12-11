@@ -15,7 +15,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { auditArticle } from '../functions/lib/contentQuality.js';
+import { auditArticle, isSourcesHeading } from '../functions/lib/contentQuality.js';
 
 const PROJECT = 'guianegocios-prod';
 const LOCATION = 'global';
@@ -117,6 +117,18 @@ async function listBlogs(token) {
   });
 }
 
+/** Put extra sections immediately before the sources block, never after it. */
+function insertBeforeSources(body, extra) {
+  const addition = extra.trim();
+  if (!addition) return body;
+  const lines = body.split('\n');
+  const at = lines.findIndex(isSourcesHeading);
+  if (at === -1) return `${body.trimEnd()}\n\n${addition}\n`;
+  const head = lines.slice(0, at).join('\n').trimEnd();
+  const tail = lines.slice(at).join('\n').trimEnd();
+  return `${head}\n\n${addition}\n\n${tail}\n`;
+}
+
 /** Fix every non-brand hex in one language body. */
 function fixPalette(body) {
   const changes = [];
@@ -129,13 +141,15 @@ function fixPalette(body) {
   return { body: fixed, changes };
 }
 
+/**
+ * Sources headings come from the shared definition in contentQuality.ts.
+ * A local copy of this test is how three posts got two sources sections.
+ */
+
 /** Append the official-sources section if the article has no such H2. */
 function addSources(body, lang, title) {
   const spec = SOURCES[lang];
-  if (new RegExp(spec.heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(body)) {
-    return { body, added: false };
-  }
-  if (/##\s+(Fuentes Oficiales|Official Sources)/i.test(body)) {
+  if (body.split('\n').some(isSourcesHeading)) {
     return { body, added: false };
   }
   // Only append the sources that the topic can plausibly cite, so a marketing
@@ -155,13 +169,14 @@ function addSources(body, lang, title) {
 /** Ask Vertex for new H2 sections that add facts not already in the article. */
 async function extend(token, { body, lang, title, keyword }) {
   const current = auditArticle(body).words;
-  // Measured on the first real call: 10 requested sections returned ~2,600
-  // words, so a section averages ~260. Asking for 190-word sections overshot
-  // an 854-word post to 3,479 — close enough to the ceiling to be risky.
+  // Measured: one section averages ~260 words. Ask for the number of sections
+  // the actual deficit needs, not a fixed minimum — the first run requested 10
+  // for an 854-word post and landed at 3,479, uncomfortably close to the top of
+  // the range.
   const target = 2500;
   const wordsPerSection = 260;
-  const missing = Math.max(target - current, 400);
-  const sections = Math.max(3, Math.ceil(missing / wordsPerSection));
+  const missing = Math.max(target - current, 250);
+  const sections = Math.max(1, Math.ceil(missing / wordsPerSection));
   const languageSpec = lang === 'es'
     ? 'Write in SPANISH, addressing the reader as "usted".'
     : 'Write in native ENGLISH, not a translation.';
@@ -178,7 +193,9 @@ HARD RULES:
 - Output ONLY the new markdown sections to append. No preamble, no code fences, no restating the article.
 - Every section must carry a fact that does NOT already appear above: a form number, a deadline, a dollar amount that comes from an official source, a step sequence, or a worked example.
 - Never invent a statistic, a percentage, a fee or a URL. If unsure of a figure, describe the rule without the number.
-- Do not write any internal link. Do not write any external link.
+- Do not write any internal link. Do not write any external URL or hyperlink of any kind.
+- Do NOT draw ASCII diagrams with box characters (|, +, -, >). They render as broken paragraphs and table cells. If a diagram is needed, write an HTML/CSS card with the brand palette instead.
+- Do not add a sources/references section — the article already has one.
 - If you write HTML, use only #1B4E2B, #F0C850, #1A2E35, #F2F7F4, #1E2A2F, #D92D3C and neutral slate/white.
 - Do not repeat the introduction or the conclusion. Do not add a sources section.
 - Never state or imply a price for our own services.
@@ -281,7 +298,7 @@ for (const blog of blogs) {
           title: (lang === 'es' ? blog.titleEs : blog.titleEn) ?? blog.titleEn ?? '',
           keyword: blog.targetKeyword ?? blog.keywords?.[0] ?? '',
         });
-        body = `${body.trimEnd()}\n\n${extra}`;
+        body = insertBeforeSources(body, extra);
       }
     }
 

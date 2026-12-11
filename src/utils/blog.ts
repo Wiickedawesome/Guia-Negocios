@@ -1577,10 +1577,35 @@ export function markdownToHtml(md: string): string {
   let inTable = false;
   let tableRowIndex = 0;
   let htmlDepth = 0;
-  
+  // Fenced code blocks. This renderer had no fence support at all, which is
+  // why ```` ``` ```` lines rendered as their own <p> and why ASCII flow
+  // diagrams were shredded into <th> cells by the table detector below.
+  let inCode = false;
+  const codeLines: string[] = [];
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();
+
+    // Fence handling must come FIRST: inside a code block every other rule
+    // (HTML blocks, tables, headings, lists) has to be inert.
+    const fence = trimmed.match(/^```\s*([\w-]*)\s*$/);
+    if (fence) {
+      if (inCode) {
+        html.push(renderCodeBlock(codeLines));
+        codeLines.length = 0;
+        inCode = false;
+      } else {
+        if (inList) { html.push(`</${listType}>`); inList = false; }
+        if (inTable) { html.push('</tbody></table></div>'); inTable = false; tableRowIndex = 0; }
+        inCode = true;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
 
     // Check opening and closing HTML block elements
     const openTags = (trimmed.match(/<(div|svg|table|section|article|header|footer|figure|blockquote|details|style)\b[^>]*>/gi) || []).length;
@@ -1709,10 +1734,25 @@ export function markdownToHtml(md: string): string {
   }
   
   // Close any open elements
+  if (inCode) html.push(renderCodeBlock(codeLines));
   if (inList) html.push(`</${listType}>`);
   if (inTable) html.push('</tbody></table></div>');
   
   return html.join('\n');
+}
+
+/**
+ * Render collected fenced-code lines. HTML is escaped so a diagram's angle
+ * brackets cannot become tags, and the block scrolls horizontally because
+ * ASCII flow charts are often wider than a phone screen.
+ */
+function renderCodeBlock(lines: string[]): string {
+  const escaped = lines
+    .join('\n')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `<pre class="bg-slate-50 border border-slate-200 p-4 my-6 overflow-x-auto text-sm leading-relaxed text-brand-dark"><code>${escaped}</code></pre>`;
 }
 
 /**

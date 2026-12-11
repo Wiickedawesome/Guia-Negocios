@@ -2,7 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { Type } from "@google/genai";
 import { fetchStockPhoto, imageKey, loadUsedImageKeys, recordUsedImage } from "./images.js";
-import { auditArticle, countWords, WORD_MAX as ARTICLE_MAX_WORDS, WORD_MIN as ARTICLE_MIN_WORDS } from "./contentQuality.js";
+import { auditArticle, countWords, isSourcesHeading, WORD_MAX as ARTICLE_MAX_WORDS, WORD_MIN as ARTICLE_MIN_WORDS } from "./contentQuality.js";
 
 /**
  * Measured 2026-12-11: the model produced 22,065 output tokens (11,736 words)
@@ -290,9 +290,13 @@ Return ONLY the finished markdown article. No preamble, no explanation, no code 
 
     /**
      * Never ship a short article silently. If a version comes in under the
-     * floor, ask for the missing depth once, append it, and re-measure. The old
-     * path never measured length at all, so 414-word stubs were saved as if
-     * they were finished articles.
+     * floor, ask for the missing depth once and re-measure. The old path never
+     * measured length at all, so 414-word stubs were saved as if they were
+     * finished articles.
+     *
+     * The extra sections go BEFORE the official-sources block. Appending to the
+     * very end stranded sources in the middle of the article, which is a
+     * visible defect that shipped once and must not ship again.
      */
     const extendIfShort = async (markdown: string, lang: "es" | "en"): Promise<string> => {
       let body = markdown;
@@ -302,16 +306,19 @@ Return ONLY the finished markdown article. No preamble, no explanation, no code 
       const extra = await generateContentWithAi(
         `${topicLine}
 
-The following ${lang === "es" ? "Spanish" : "English"} article was written but is too short. Add depth by APPENDING new H2 sections with new material — more specifics, more worked examples, more filing detail. Do NOT repeat or rewrite what already exists, and do not add an introduction or a conclusion.
+The following ${lang === "es" ? "Spanish" : "English"} article was written but is too short. Add depth with NEW H2 sections carrying new material — more specifics, more worked examples, more filing detail. Do NOT repeat or rewrite what already exists, and do not add an introduction or a conclusion.
 
-Return ONLY the new markdown sections to append (starting with an H2), no preamble and no code fences.
+Hard rules:
+- Output ONLY the new markdown sections (starting with an H2). No preamble, no closing line.
+- Do NOT write external URLs. Do not invent links of any kind.
+- Do NOT draw ASCII diagrams with box characters. If a diagram is needed, use an HTML/CSS component with the brand palette instead.
+- Do not add a sources/references section — the article already has one.
 
 CURRENT ARTICLE:
 ${body}`,
         { systemInstruction: brandRules, temperature: 0.25, maxOutputTokens: ARTICLE_MAX_OUTPUT_TOKENS },
       );
-      body = `${body}\n\n${extra.trim()}`;
-      return body;
+      return insertBeforeSources(body, extra);
     };
 
     contentEs = await extendIfShort(contentEs, "es");
@@ -448,4 +455,22 @@ ${body}`,
  */
 function slugify(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Put extra sections immediately BEFORE the official-sources block, so sources
+ * stay the last H2. Appending to the end stranded them mid-article once; this
+ * is the fix for that class of defect, not a cosmetic preference.
+ */
+function insertBeforeSources(body: string, extra: string): string {
+  const addition = extra.trim();
+  if (!addition) return body;
+
+  const lines = body.split("\n");
+  const at = lines.findIndex(isSourcesHeading);
+  if (at === -1) return `${body.trimEnd()}\n\n${addition}\n`;
+
+  const head = lines.slice(0, at).join("\n").trimEnd();
+  const tail = lines.slice(at).join("\n").trimEnd();
+  return `${head}\n\n${addition}\n\n${tail}\n`;
 }
