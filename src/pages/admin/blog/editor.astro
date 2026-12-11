@@ -172,9 +172,14 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
             <input type="text" id="slug-es" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary bg-slate-50" placeholder="e.g. como-iniciar-llc" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Meta Description</label>
-            <textarea id="meta-desc" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary bg-slate-50 h-24" placeholder="Brief description for search results..."></textarea>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Meta Description (English)</label>
+            <textarea id="meta-desc" maxlength="200" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary bg-slate-50 h-24" placeholder="Brief description for search results..."></textarea>
             <p id="meta-counter" class="text-xs text-slate-500 mt-1 text-right">0 / 160</p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Meta Description (Español)</label>
+            <textarea id="meta-desc-es" maxlength="200" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-primary bg-slate-50 h-24" placeholder="Descripción breve para resultados de búsqueda..."></textarea>
+            <p id="meta-counter-es" class="text-xs text-slate-500 mt-1 text-right">0 / 160</p>
           </div>
           <div>
             <label class="block text-sm font-medium text-slate-700 mb-1">Keywords</label>
@@ -418,6 +423,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
           (document.getElementById('slug-es') as HTMLInputElement).value = data.slugEs || '';
           (document.getElementById('slug-en') as HTMLInputElement).value = data.slugEn || '';
           (document.getElementById('meta-desc') as HTMLTextAreaElement).value = data.metaDesc || '';
+          (document.getElementById('meta-desc-es') as HTMLTextAreaElement).value = data.metaDescEs || '';
           (document.getElementById('keywords') as HTMLInputElement).value = (data.keywords || []).join(', ');
           (document.getElementById('featured-image') as HTMLInputElement).value = data.featuredImage || '';
           (document.getElementById('author') as HTMLInputElement).value = data.author || 'Guia Negocios Team';
@@ -432,6 +438,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 
           // Trigger inputs
           document.getElementById('meta-desc')?.dispatchEvent(new Event('input'));
+          document.getElementById('meta-desc-es')?.dispatchEvent(new Event('input'));
           document.getElementById('featured-image')?.dispatchEvent(new Event('input'));
           document.getElementById('author-avatar')?.dispatchEvent(new Event('input'));
 
@@ -495,7 +502,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     const copilotChat = document.getElementById('copilot-chat') as HTMLElement;
     const btnCopilotUndo = document.getElementById('btn-copilot-undo') as HTMLButtonElement;
 
-    let editorUndoStack: { es: string; en: string; titleEs: string; titleEn: string; metaDesc: string }[] = [];
+    let editorUndoStack: { es: string; en: string; titleEs: string; titleEn: string; metaDesc: string; metaDescEs: string }[] = [];
 
     function saveUndoSnapshot() {
       editorUndoStack.push({
@@ -503,7 +510,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
         en: easyMdeEn ? easyMdeEn.value() : '',
         titleEs: (document.getElementById('title-es') as HTMLInputElement)?.value || '',
         titleEn: (document.getElementById('title-en') as HTMLInputElement)?.value || '',
-        metaDesc: (document.getElementById('meta-desc') as HTMLTextAreaElement)?.value || ''
+        metaDesc: (document.getElementById('meta-desc') as HTMLTextAreaElement)?.value || '',
+        metaDescEs: (document.getElementById('meta-desc-es') as HTMLTextAreaElement)?.value || ''
       });
       if (editorUndoStack.length > 10) editorUndoStack.shift();
       btnCopilotUndo?.classList.remove('hidden');
@@ -522,6 +530,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       if (prev.titleEs) (document.getElementById('title-es') as HTMLInputElement).value = prev.titleEs;
       if (prev.titleEn) (document.getElementById('title-en') as HTMLInputElement).value = prev.titleEn;
       if (prev.metaDesc) (document.getElementById('meta-desc') as HTMLTextAreaElement).value = prev.metaDesc;
+      if (prev.metaDescEs) (document.getElementById('meta-desc-es') as HTMLTextAreaElement).value = prev.metaDescEs;
       
       updateWordCount('es');
       updateWordCount('en');
@@ -700,6 +709,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       const currentContentEs = easyMdeEs ? easyMdeEs.value() : '';
       const currentContentEn = easyMdeEn ? easyMdeEn.value() : '';
       const metaDesc = (document.getElementById('meta-desc') as HTMLTextAreaElement)?.value || '';
+      const metaDescEs = (document.getElementById('meta-desc-es') as HTMLTextAreaElement)?.value || '';
       const keywords = (document.getElementById('keywords') as HTMLInputElement)?.value || '';
 
       const selectedText = activeEditor ? activeEditor.codemirror.getSelection() : '';
@@ -759,7 +769,8 @@ Current Document Context:
 - Active Language: ${activeLang}
 - Spanish Title: "${titleEs}"
 - English Title: "${titleEn}"
-- Meta Description: "${metaDesc}"
+- English Meta Description: "${metaDesc}"
+- Spanish Meta Description: "${metaDescEs}"
 - Keywords: "${keywords}"
 ${selectedText ? `- Highlighted Selected Text to Target: """${selectedText}"""` : ''}
 
@@ -812,8 +823,11 @@ User Request: "${userPrompt}"
                   if (titleInput && !titleInput.value) titleInput.value = parsed.suggestedTitle;
                 }
                 if (parsed.suggestedMetaDesc) {
-                  const metaInput = document.getElementById('meta-desc') as HTMLTextAreaElement;
-                  if (metaInput) metaInput.value = parsed.suggestedMetaDesc;
+                  const metaInput = document.getElementById(isEnglish ? 'meta-desc' : 'meta-desc-es') as HTMLTextAreaElement;
+                  if (metaInput) {
+                    metaInput.value = parsed.suggestedMetaDesc;
+                    metaInput.dispatchEvent(new Event('input'));
+                  }
                 }
                 updateWordCount(isEnglish ? 'en' : 'es');
                 // @ts-ignore
@@ -1167,6 +1181,7 @@ User Request: "${userPrompt}"
       let slugEn = (document.getElementById('slug-en') as HTMLInputElement).value;
       let slugEs = (document.getElementById('slug-es') as HTMLInputElement).value;
       let metaDesc = (document.getElementById('meta-desc') as HTMLTextAreaElement).value;
+      let metaDescEs = (document.getElementById('meta-desc-es') as HTMLTextAreaElement).value;
       const keywords = (document.getElementById('keywords') as HTMLInputElement).value;
       let featuredImage = (document.getElementById('featured-image') as HTMLInputElement).value;
       const author = (document.getElementById('author') as HTMLInputElement).value || 'Guia Negocios Team';
@@ -1202,9 +1217,14 @@ User Request: "${userPrompt}"
 
       // Auto meta description fallback if empty
       if (!metaDesc.trim()) {
-        const bodySample = (contentEs || contentEn).replace(/[#*`_\[\]()!]/g, '').trim();
+        const bodySample = (contentEn || contentEs).replace(/[#*`_\[\]()!]/g, '').trim();
         metaDesc = bodySample.slice(0, 155) + '...';
         (document.getElementById('meta-desc') as HTMLTextAreaElement).value = metaDesc;
+      }
+      if (!metaDescEs.trim()) {
+        const bodySample = (contentEs || contentEn).replace(/[#*`_\[\]()!]/g, '').trim();
+        metaDescEs = bodySample.slice(0, 155) + '...';
+        (document.getElementById('meta-desc-es') as HTMLTextAreaElement).value = metaDescEs;
       }
 
       const status = statusOverride || (document.getElementById('status-select') as HTMLSelectElement).value;
@@ -1219,6 +1239,7 @@ User Request: "${userPrompt}"
         status,
         publishDate,
         metaDesc,
+        metaDescEs,
         featuredImage,
         author,
         authorAvatar,
@@ -1305,20 +1326,21 @@ User Request: "${userPrompt}"
     // =========================================================================
     // 6. UX ENHANCEMENTS
     // =========================================================================
-    // Dynamic Meta Description Counter
-    const metaDesc = document.getElementById('meta-desc');
-    const metaCounter = document.getElementById('meta-counter');
-    metaDesc?.addEventListener('input', (e: any) => {
-      const length = e.target.value.length;
-      if (metaCounter) {
-        metaCounter.textContent = `${length} / 160`;
-        if (length > 160) {
-          metaCounter.className = 'text-xs text-red-500 mt-1 text-right font-medium';
-        } else {
-          metaCounter.className = 'text-xs text-slate-500 mt-1 text-right';
-        }
-      }
-    });
+    // Dynamic Meta Description Counters (one per language)
+    function wireMetaCounter(inputId: string, counterId: string) {
+      const input = document.getElementById(inputId);
+      const counter = document.getElementById(counterId);
+      input?.addEventListener('input', (e: any) => {
+        const length = e.target.value.length;
+        if (!counter) return;
+        counter.textContent = `${length} / 160`;
+        counter.className = length > 160
+          ? 'text-xs text-red-500 mt-1 text-right font-medium'
+          : 'text-xs text-slate-500 mt-1 text-right';
+      });
+    }
+    wireMetaCounter('meta-desc', 'meta-counter');
+    wireMetaCounter('meta-desc-es', 'meta-counter-es');
 
     // Image Previews
     function setupImagePreview(inputId: string, previewId: string, placeholderId: string) {
