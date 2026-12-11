@@ -166,7 +166,7 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 | Callables | 11/11 enforce App Check in code (probe → 401) |
 | Deployed functions | 25, all `nodejs24`, updated 2026-12-10T13:55Z |
 | Scheduler jobs | 13, all ENABLED, all last attempts `ok` |
-| Extension | `firestore-send-email` 0.2.10 ACTIVE, last updated 2026-08-13; 0.2.11 available and declares `SMTP_PASSWORD` as a secret parameter (§6.3) |
+| Extension | `firestore-send-email` **0.2.11** ACTIVE; `SMTP_PASSWORD` resolves from Secret Manager, no plaintext in the Cloud Run env (§6.3) |
 
 ## 6. Open items
 
@@ -175,11 +175,34 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 2. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
    would be `0 issue "pki.goog"`. Do not add a CAA record without this value: a wrong CAA blocks
    certificate renewal and takes the site down over HTTPS.
-3. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
-   secret parameters and Secret Manager shows no secrets. Anyone with Cloud Run viewer on the
-   project can read the Gmail app password. Fix = upgrade to 0.2.11 (declares `SMTP_PASSWORD`
-   as `type: secret`), rotate the app password, and set `SMTP_CONNECTION_URI` to
-   `smtps://info%40guianegocios.net@smtp.gmail.com:465` with no password in the URI.
+3. ~~**Extension SMTP credential is a plaintext Cloud Run env var**~~ — **resolved**. Extension
+   upgraded 0.2.10 → 0.2.11, Gmail app password rotated, and the password now lives only in
+   Secret Manager. Measured evidence:
+   - `gcloud run services describe ext-firestore-send-email-processqueue` shows
+     `SMTP_CONNECTION_URI=smtps://info%40guianegocios.net@smtp.gmail.com:465` (username only)
+     and `SMTP_PASSWORD=projects/437513389633/secrets/ext-firestore-send-email-SMTP_PASSWORD/versions/latest`.
+   - Secret `ext-firestore-send-email-SMTP_PASSWORD` version 1 exists and is enabled, with
+     `roles/secretmanager.secretAccessor` on
+     `ext-firestore-send-email@guianegocios-prod.iam.gserviceaccount.com` and
+     `roles/secretmanager.admin` on `service-437513389633@gcp-sa-firebasemods.iam.gserviceaccount.com`
+     (the latter re-granted automatically by the CLI on deploy).
+   - End-to-end delivery test: a document written to the `mail` collection reached
+     `delivery.state=SUCCESS`, `accepted=1`, `rejected=0` — so the secret-backed credential
+     really authenticates against Gmail SMTP.
+   - **Neither the old nor the new app password was ever committed.** `git log -S` finds zero
+     commits for either value, and a working-tree scan finds zero files containing them.
+   - **Deploy mechanics:** `firebase.json` holds `"extensions": { "firestore-send-email":
+     "firebase/firestore-send-email@0.2.11" }` as a **string** ref (the object form throws
+     `extInstallPath.trim is not a function`), and param values live in
+     `extensions/firestore-send-email.env`. `ext:update` exposes only `-f/--force` and no
+     `--params`, so `firebase deploy --only extensions` is the only non-interactive path.
+   - **Rotation runbook:** add a new version to the `SMTP_PASSWORD` secret, then redeploy the
+     extension. Never put a password back into `SMTP_CONNECTION_URI` — 0.2.11's
+     `setSmtpCredentials` lets the secret overwrite any URI password, which silently hides a
+     stale credential in the URI.
+   - **Caveat:** `extensions/*.env` is gitignored (.gitignore:27), so a fresh clone has no params
+     file and `firebase deploy --only extensions` will fail until it is recreated. The file
+     contains only a secret *reference*, not a secret, so recreating it is safe.
 4. **Privacy / Terms pages** still return 404 in every locale.
 5. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
 6. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
