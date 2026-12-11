@@ -110,18 +110,19 @@ const t = useTranslations('es');
     import { db } from '../../../lib/firebase';
     import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
     import { markdownToHtml, processHtmlForBlog, formatDate, optimizeImageUrl } from '../../../utils/blog';
+    import { DEFAULT_COVER_IMAGE } from '../../../utils/image-fallbacks';
 
     const FALLBACK_RELATED_POSTS_ES = [
       {
         slug: 'importancia-de-numero-ein',
         title: 'Guía de EIN: Cómo Obtener un EIN Sin SSN',
-        featuredImage: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80',
+        featuredImage: DEFAULT_COVER_IMAGE,
         tags: ['EIN', 'IRS', 'Negocios']
       },
       {
         slug: 'como-iniciar-llc-knoxville',
         title: 'Cómo Iniciar una LLC en Knoxville, TN: Guía Paso a Paso',
-        featuredImage: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
+        featuredImage: DEFAULT_COVER_IMAGE,
         tags: ['LLC', 'Tennessee', 'Knoxville']
       }
     ];
@@ -189,7 +190,7 @@ const t = useTranslations('es');
         const authorAvatar = postData.authorAvatar || '/images/team-avatar.webp';
         const dateStr = postData.publishDate || (postData.createdAt ? postData.createdAt.split('T')[0] : '2026-08-10');
         const readTime = postData.readTime || 7;
-        const featuredImage = postData.featuredImage || 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80';
+        const featuredImage = postData.featuredImage || DEFAULT_COVER_IMAGE;
         const tags = postData.keywords || postData.tags || ['Negocios'];
         const finalSlug = postData.slugEs || postData.slug || slug;
         const altSlug = postData.slugEn || postData.altSlug || finalSlug;
@@ -311,7 +312,7 @@ const t = useTranslations('es');
             id: d.id,
             slug: slugEs,
             title: data.titleEs || data.title || 'Artículo de Negocios',
-            featuredImage: data.featuredImage || (slugEs.includes('knoxville') ? 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80' : 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80'),
+            featuredImage: data.featuredImage || DEFAULT_COVER_IMAGE,
             tags: data.keywords || ['Negocios']
           });
         });

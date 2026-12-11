@@ -1,8 +1,6 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
-
-const PEXELS_API = "https://api.pexels.com/v1/search";
-const UNSPLASH_API = "https://api.unsplash.com/search/photos";
+import { fetchStockPhoto, imageKey, loadUsedImageKeys, recordUsedImage } from "./images.js";
 
 interface CoverImage {
   url: string;
@@ -10,57 +8,24 @@ interface CoverImage {
   credit: string;
 }
 
+/**
+ * Resolve one stock photo. Kept as a named export because the data-journalism
+ * job uses it, but the selection logic lives in images.ts so every surface
+ * shares one de-duplication registry (see the module header there).
+ */
 export async function fetchCoverImage(
   searchTerm: string,
   pexelsKey: string | undefined,
   unsplashKey: string | undefined,
+  options: { exclude?: Set<string> } = {},
 ): Promise<CoverImage | null> {
-  // Try Pexels first (configured key), then Unsplash. No loremflickr junk.
-  if (pexelsKey) {
-    try {
-      const res = await fetch(
-        `${PEXELS_API}?query=${encodeURIComponent(searchTerm)}&per_page=5&orientation=landscape`,
-        { headers: { Authorization: pexelsKey }, signal: AbortSignal.timeout(8000) },
-      );
-      if (res.ok) {
-        const data: any = await res.json();
-        const photo = data.photos?.[0];
-        if (photo) {
-          return {
-            url: photo.src?.landscape || photo.src?.large,
-            alt: photo.alt || searchTerm,
-            credit: `Photo by ${photo.photographer} on Pexels`,
-          };
-        }
-      }
-    } catch (e) {
-      console.warn("Pexels fetch failed:", e);
-    }
-  }
-
-  if (unsplashKey) {
-    try {
-      const res = await fetch(
-        `${UNSPLASH_API}?query=${encodeURIComponent(searchTerm)}&per_page=5&orientation=landscape`,
-        { headers: { Authorization: `Client-ID ${unsplashKey}` }, signal: AbortSignal.timeout(8000) },
-      );
-      if (res.ok) {
-        const data: any = await res.json();
-        const photo = data.results?.[0];
-        if (photo) {
-          return {
-            url: photo.urls?.regular,
-            alt: photo.alt_description || searchTerm,
-            credit: `Photo by ${photo.user?.name} on Unsplash`,
-          };
-        }
-      }
-    } catch (e) {
-      console.warn("Unsplash fetch failed:", e);
-    }
-  }
-
-  return null;
+  const photo = await fetchStockPhoto(searchTerm, {
+    pexelsKey,
+    unsplashKey,
+    exclude: options.exclude,
+  });
+  if (!photo) return null;
+  return { url: photo.url, alt: photo.alt, credit: photo.credit };
 }
 
 async function getSetting(db: FirebaseFirestore.Firestore, key: string): Promise<string | undefined> {
@@ -254,22 +219,42 @@ Generate the complete draft now.`;
       return;
     }
 
-    // 5. Resolve a real stock cover image (Pexels first, then Unsplash)
+    // 5. Resolve real stock images, never reusing a published photo.
+    // The previous version asked Pexels for `photos[0]` three times with
+    // near-identical terms and never consulted the usedImages registry, so
+    // covers repeated across posts and body slots collided with each other.
     const imageSearch = parsed.imageSearch || targetKeyword;
-    let cover = await fetchCoverImage(imageSearch, pexelsKey, unsplashKey);
+    const usedImages = await loadUsedImageKeys();
+    const excluded = new Set<string>(usedImages);
+
+    const takeImage = async (term: string): Promise<CoverImage | null> => {
+      const photo = await fetchCoverImage(term, pexelsKey, unsplashKey, { exclude: excluded });
+      if (photo) {
+        // Reserve immediately: the next slot in this same article must differ.
+        excluded.add(imageKey(photo.url));
+      }
+      return photo;
+    };
+
+    let cover = await takeImage(imageSearch);
     if (!cover) {
       cover = {
         url: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80",
         alt: imageSearch,
         credit: "Unsplash",
       };
+    } else {
+      await recordUsedImage({ ...cover, key: imageKey(cover.url) }, targetKeyword, "content-engine");
     }
 
-    // Replace image slots with real photos (distinct queries per slot)
-    const bodyImages = await Promise.all([
-      fetchCoverImage(`${imageSearch} office`, pexelsKey, unsplashKey),
-      fetchCoverImage(`${imageSearch} documents`, pexelsKey, unsplashKey),
-    ]);
+    // Slots are filled sequentially so slot 2 cannot repeat slot 1.
+    const bodyImages = [
+      await takeImage(`${imageSearch} paperwork`),
+      await takeImage(`${imageSearch} workplace`),
+    ];
+    for (const photo of bodyImages) {
+      if (photo) await recordUsedImage({ ...photo, key: imageKey(photo.url) }, targetKeyword, "content-engine");
+    }
     let contentEs = parsed.contentEs;
     let contentEn = parsed.contentEn;
     bodyImages.forEach((img, i) => {

@@ -67,3 +67,21 @@
   * Honest degradation: `serp-analysis`, both backlink sweeps and `keyword-gaps` discovery now return `status: 'skipped'` with a reason instead of `ok` with 0 findings. `searchWithQuota()` no longer fabricates `link: ''` pseudo-hits from Autocomplete.
   * `dataJournalism` deliberately **not** grounded: it is a dataset-metadata reporter whose contract is "we hold metadata only, derive no statistic", and injecting unrelated web snippets would weaken that guard rather than strengthen it.
 * **Consequences:** drafts can now be fact-checked against a named source list. Verified figures still require a human reviewer; grounding constrains what the model may assert, it does not make the model correct. Cost is bounded — a content-engine run costs at most 1 search, and discovery costs 0 (Autocomplete is free but still counts against `maxQueriesPerSkill` so one cap bounds all network units).
+
+### ADR 005 — One photo is used once, and the registry is the only source of truth
+* **Date:** 2026-12-11
+* **Status:** Implemented (functions deployed; live post data repaired and re-verified)
+* **Context:** The owner reported repeated images. Measured across the 12 published posts: 22 body-image references but only 12 distinct photos, with `photo-1454165804606-c3d57bc86b40` appearing in **4 different articles**. Four independent causes, all real:
+  1. `fetchCoverImage()` returned `photos[0]` for the search term, so similar terms always resolved to the same top hit.
+  2. The scheduled engine fetched the cover and both body slots **in parallel** with near-identical queries (`X`, `X office`, `X documents`), so they collided with each other.
+  3. It never read or wrote the `usedImages` registry that the admin editor already maintained — the registry had 34 entries and zero of them came from the generator.
+  4. A hardcoded Unsplash photo was the fallback in 8 places, including `editor.astro`, which **stamped it onto every post saved without an image**.
+* **Decision:** a single server-side module, `functions/src/images.ts` (`fetchStockPhoto`, `loadUsedImageKeys`, `recordUsedImage`, `imageKey`, `isOffTopicPhoto`), and one shared branded fallback, `src/utils/image-fallbacks.ts`.
+  * Selection reads the registry **plus the live content** of `blogs` and `landingPages`, because posts written by the generator were never registered.
+  * Slots are filled **sequentially**, each reserving its pick, so one article cannot reuse a photo.
+  * Off-topic subjects are rejected server-side too (the filter only existed client-side; a sales-tax post once shipped a bullring).
+  * `fetchCoverImage()` keeps its export but delegates, so `dataJournalism` inherits the behaviour.
+  * The fallback is now a local branded asset (`/images/og/og-blog.png`), not a stock photo — a constant fallback can never stay unique, and a local asset costs no third-party request.
+* **Not grounded, on purpose:** `landing-pages/builder.astro` is a per-block chat where most prompts are edits ("hazlo más corto"); every request would cost a paid search for a query that is not searchable. `reports.astro`, the site-wide audit summary and the SEO synthesizer summarize **measured internal data** and explicitly forbid external benchmarks, so web sources would work against them.
+* **Repair:** the published data was corrected with `scripts/dedupe-stock-photos.mjs` (backed up, dry-run first). ⚠️ Its first version substituted the photo **id** instead of the whole URL and produced 404s (`images.unsplash.com/8962452`); `scripts/repair-mangled-photos.mjs` rebuilt the affected fields from the backup. Lesson: a de-duplication script must replace the **entire URL token**, and a post-write check must verify every URL resolves — not just that the duplicate is gone.
+* **Verified:** 12 posts → 12 distinct featured images, 0 body-image repeats across posts, all 25 distinct image URLs HTTP 200. The 7 remaining "×2" body hits are bilingual twins — the same photo in one article's ES and EN bodies, which is correct.

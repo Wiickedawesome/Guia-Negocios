@@ -5,6 +5,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 // @ts-ignore
 import fetch from "node-fetch";
 import { fetchCoverImage } from "./contentEngine.js";
+import { imageKey, loadUsedImageKeys, recordUsedImage } from "./images.js";
 import { getSetting } from "./seo/config.js";
 
 
@@ -95,12 +96,21 @@ export const scheduledDataJournalism = onSchedule({
       return;
     }
 
-    // 3. Resolve a REAL stock cover image (Pexels first, then Unsplash).
-    // loremflickr previously served a random, unrelated placeholder image.
+    // 3. Resolve a REAL stock cover image that no other post has published.
+    // loremflickr previously served a random, unrelated placeholder image, and
+    // the old helper always took Pexels' first result for the term.
     const pexelsKey = await getSetting(db, "pexelsKey");
     const unsplashKey = await getSetting(db, "unsplashKey");
-    let cover = await fetchCoverImage(draftedPost.imageSearchTerm || "business data", pexelsKey, unsplashKey);
-    if (!cover) {
+    const usedImages = await loadUsedImageKeys();
+    let cover = await fetchCoverImage(
+      draftedPost.imageSearchTerm || "business data",
+      pexelsKey,
+      unsplashKey,
+      { exclude: usedImages },
+    );
+    if (cover) {
+      await recordUsedImage({ ...cover, key: imageKey(cover.url) }, draftedPost.titleEn || "SBA data", "data-journalism");
+    } else {
       cover = {
         url: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80",
         alt: draftedPost.imageSearchTerm || "SBA business loans",

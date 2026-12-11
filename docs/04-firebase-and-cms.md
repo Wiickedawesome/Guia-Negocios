@@ -102,6 +102,22 @@ The Brave key is `settings/admin.braveKey`, read at call time — saving or rota
 
 Content drafts produced by `scheduledContentEngine` store `researchSources[]` and `researchQueries[]` so a reviewer can check any figure against the exact pages the model was given.
 
+Grounded admin surfaces: the blog generator and the landing-page generator pass the topic, and the blog editor copilot passes the post title plus its first keyword — it is instructed to add "verified authoritative external sources", which without a source list it used to invent.
+
+### Stock photos
+
+`functions/src/images.ts` owns photo selection for every server-side generator; `src/utils/unsplash.ts` owns it for the admin editor. Both de-duplicate against the same `usedImages` collection plus the images already stored in `blogs` and `landingPages`, and both reject the same off-topic subjects.
+
+| Concern | Rule |
+|---|---|
+| Reuse | A photo is used once. Selection skips every key already present in the registry or in live content. |
+| Same article | Slots are filled sequentially and each pick is reserved, so cover ≠ body 1 ≠ body 2. |
+| Distinguishable twins | One article may use the same photo in its ES and EN bodies — that is one article, not a repeat. |
+| Fallback | `/images/og/og-blog.png` via `src/utils/image-fallbacks.ts`. Never a stock photo: a constant fallback cannot stay unique. |
+| Exhausted search | If every result for a term is already used, a repeat is taken and logged rather than shipping no image. |
+
+Repair tools: `scripts/dedupe-stock-photos.mjs` (dry-run by default) and `scripts/repair-mangled-photos.mjs` (rebuilds fields from a backup).
+
 > **Rules summary:** public read for `blogs` / `landingPages` / `seoSchemas`; anonymous **create** for `contacts` / `notifications` / `mail`; everything else admin-only. "Admin" is determined by **email** (`email.lower().matches('.*@guianegocios[.]net')`), not by `request.auth != null`. `endsWith` is not a valid rules function and fails validation silently.
 
 ---

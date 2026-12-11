@@ -11,6 +11,8 @@
  * import in `getBlogPosts`.
  */
 
+import { DEFAULT_COVER_IMAGE } from './image-fallbacks';
+
 export interface BlogPost {
   title: string;
   slug: string;
@@ -1484,9 +1486,7 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
       if (hasLang && langSlug) {
         const postDate = data.publishDate || (data.createdAt ? data.createdAt.split('T')[0] : '2026-08-10');
 
-        const fallbackImg = (data.slugEs?.includes('knoxville') || data.slugEn?.includes('knoxville'))
-          ? 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80'
-          : 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80';
+        const fallbackImg = DEFAULT_COVER_IMAGE;
 
         let post: BlogPost = {
           title: lang === 'en' ? (data.titleEn || data.title) : (data.titleEs || data.title),
@@ -1539,7 +1539,7 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
       altSlug: p.altSlug || slug,
       tags: p.tags || [],
       content: p.content || '',
-      featuredImage: p.featuredImage || (slug.includes('knoxville') ? 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80' : 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80'),
+      featuredImage: p.featuredImage || DEFAULT_COVER_IMAGE,
       authorAvatar: p.authorAvatar || '/images/team-avatar.webp',
       readTime: p.readTime || 7,
     }));

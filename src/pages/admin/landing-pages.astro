@@ -433,7 +433,9 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           [Full raw HTML string containing all 4 sections styled using our website classes wrapped in container divs]
         `;
 
-        const result = await aiModel.generateContent(prompt);
+        // Ground the page in live sources: landing pages carry factual claims
+        // (licensing, timelines, requirements) and had no source list at all.
+        const result = await aiModel.generateContent(prompt, { research: [topic] });
         const rawText = result.response.text();
 
         const data = parseAiLandingPageResponse(rawText, topic);

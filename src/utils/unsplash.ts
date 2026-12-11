@@ -145,6 +145,15 @@ export async function getUsedPhotoSet(): Promise<Set<string>> {
         pexelsMatches.forEach(m => used.add(cleanPhotoUrl(m)));
       }
     });
+
+    // 3. Landing pages store raw HTML, so their images are only discoverable by
+    // scanning the markup. They were previously invisible to the registry.
+    const pagesSnap = await getDocs(collection(db, 'landingPages'));
+    pagesSnap.forEach(docSnap => {
+      const html = String(docSnap.data()?.html || '');
+      const matches = html.match(/https:\/\/(?:images\.unsplash\.com\/photo-[a-zA-Z0-9_-]+|images\.pexels\.com\/photos\/[0-9]+)/g);
+      if (matches) matches.forEach(m => used.add(cleanPhotoUrl(m)));
+    });
   } catch (e) {
     console.warn("Could not fetch used photo registry:", e);
   }
@@ -343,11 +352,13 @@ export async function getUniqueUnsplashPhoto(topic: string, blogId?: string): Pr
     }
   }
 
-  // 4. If all pool items have been used, pick with random variance parameter to ensure unique asset hash
-  const randomPick = CURATED_UNSPLASH_POOL[Math.floor(Math.random() * CURATED_UNSPLASH_POOL.length)];
-  const randomizedUrl = `${randomPick.url}&sig=${Date.now()}`;
-  await markPhotoAsUsed({ id: randomPick.id, url: randomizedUrl, alt: randomPick.alt, topic, blogId, provider: 'curated' });
-  return { url: randomizedUrl, alt: randomPick.alt, photoId: randomPick.id };
+  // 4. Every pool photo is taken. Repeating one beats shipping no image — but
+  // say so. The old version appended `&sig=<timestamp>`, which made the URL
+  // look unique while serving the same picture and hidden the exhaustion.
+  console.warn(`Curated photo pool exhausted for "${topic}"; reusing a pool photo.`);
+  const randomPick = CURATED_UNSPLASH_POOL[Math.floor(Math.random() * CURATED_UNSPLASH_POOL.length)]!;
+  await markPhotoAsUsed({ id: randomPick.id, url: randomPick.url, alt: randomPick.alt, topic, blogId, provider: 'curated' });
+  return { url: randomPick.url, alt: randomPick.alt, photoId: randomPick.id };
 }
 
 /**

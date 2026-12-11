@@ -354,6 +354,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     import { getBrandVoicePrompt } from '../../../utils/brand-voice';
     import { getInfographicSystemPrompt } from '../../../utils/infographics';
     import { markdownToHtml } from '../../../utils/blog';
+    import { DEFAULT_COVER_IMAGE } from '../../../utils/image-fallbacks';
 
     let easyMdeEs: any, easyMdeEn: any;
     let currentPreviewLang: 'es' | 'en' = 'es';
@@ -787,7 +788,15 @@ ${currentContentEn}
 User Request: "${userPrompt}"
 `;
 
-        const result = await aiModel.generateContent(fullSystemContext);
+        // The copilot is told to add "verified authoritative external sources"
+        // but was never given any, so it produced plausible-looking URLs from
+        // memory. Passing the post's own title + first keyword makes the server
+        // supply real pages to cite.
+        const researchQueries = [isEnglish ? titleEn : titleEs, keywords.split(',')[0]?.trim() ?? '']
+          .map((q) => q.trim())
+          .filter(Boolean);
+
+        const result = await aiModel.generateContent(fullSystemContext, { research: researchQueries });
         const responseRaw = result.response.text();
         const activeContent = isEnglish ? currentContentEn : currentContentEs;
 
@@ -1209,9 +1218,11 @@ User Request: "${userPrompt}"
       if (!slugEs.trim() && slugEn.trim()) slugEs = slugEn;
       if (!slugEn.trim() && slugEs.trim()) slugEn = slugEs;
 
-      // Auto featured image fallback if empty
+      // Auto featured image fallback if empty.
+      // Was a hardcoded Unsplash photo, so every post saved without an image
+      // inherited the same picture — it ended up on 4 of 12 posts.
       if (!featuredImage.trim()) {
-        featuredImage = 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80';
+        featuredImage = DEFAULT_COVER_IMAGE;
         (document.getElementById('featured-image') as HTMLInputElement).value = featuredImage;
       }
 
