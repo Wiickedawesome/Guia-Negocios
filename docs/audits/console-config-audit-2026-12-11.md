@@ -51,24 +51,53 @@ dig +short TXT _dmarc.guianegocios.net
 Then send a message from `info@guianegocios.net` to a Gmail address and confirm the received
 headers contain `spf=pass` and `dkim=pass` plus a `dmarc=pass` line.
 
-## 3. API keys — 3 exist
+## 3. API keys — 3 existed, 1 remains
 
-| Key | Restrictions | Assessment |
-| :--- | :--- | :--- |
-| Browser key `72aeff50-…` | 27 Firebase API targets, **no referrer** | public by design (ships in `dist/`); referrer restriction would stop quota theft |
-| Gemini key `0b874ec2-…` | `generativelanguage.googleapis.com` only | **unused, unexposed** |
-| Gemini key `fcbd9ff7-…` | `generativelanguage.googleapis.com` only | **unused, unexposed** |
+### Deleted 2026-12-11
 
-Both Gemini keys were checked against `src/`, `public/`, `scripts/`, `dist/` and the full git
-history: **0 occurrences**. The application calls Vertex AI (`aiplatform.googleapis.com`), never
-the Developer API.
+Two `Gemini Developer API key (auto created by Firebase)` keys —
+`0b874ec2-…` and `fcbd9ff7-…` — were **deleted after proving they were unused and
+unexposed**: 0 occurrences in `src/`, `public/`, `scripts/` and `dist/`, and 0 commits
+anywhere in git history. The application calls Vertex AI (`aiplatform.googleapis.com`),
+never the Developer API. `generativelanguage.googleapis.com` stays enabled for the admin
+editor's bring-your-own-key path.
 
-**ACTION (optional):** delete both Gemini keys, or leave them — they cannot be reached unless the
-string leaks, and it does not exist anywhere in the repo.
+### Browser key `72aeff50-…` — referrer restriction REJECTED by Google
 
-**ACTION (optional):** add an HTTP referrer restriction to the browser key. Allowed origins would
-need `guianegocios.net`, `www.guianegocios.net`, the two `web.app`/`firebaseapp.com` hosts, and
-`localhost` for development.
+**`APIKEYS_RESTRICTION_INCOMPATIBLE_WITH_USAGE`.** The key has recorded backend usage
+against APIs that cannot carry a referrer (the error names `places-backend`,
+`geocoding-backend`, `directions-backend`, `static-maps-backend`,
+`street-view-image-backend`, `timezone-backend`, `generativelanguage`). Google refuses to
+apply `browserKeyRestrictions` to a key in that state, so this cannot be fixed from the
+CLI or console without first finding and stopping whatever calls those APIs.
+
+The key keeps its 27-target `apiTargets` restriction. Restricting targets further is risky
+(App Check and Installations both depend on several of them).
+
+**The open key was tested and is not exploitable**, because App Check is enforced:
+
+| Request | Result |
+| :--- | :--- |
+| `GET firestore…/documents/blogs?key=<key>`, no App Check token | **403** `Missing or insufficient permissions` |
+| `POST identitytoolkit…/accounts:signUp?key=<key>`, no App Check token | **401** `Firebase App Check token is invalid` |
+
+So the exposure is limited to quota consumption against non-App-Check APIs, not data
+access. Revisiting this means identifying the Maps/Places caller first.
+
+## 3b. CI build credential — fixed 2026-12-11
+
+The hosting build previously could not read Firestore through the Admin SDK, because the
+CI account `github-action-1319643063@` had no Firestore role. It fell back to the browser
+key plus `APP_CHECK_DEBUG_TOKEN` (see `src/utils/blog.ts`).
+
+That account now holds **`roles/datastore.viewer`** (read-only), so the Admin SDK path
+works and the build no longer depends on the public browser key.
+
+`github-action-*` accounts are GitHub-managed: they cannot be impersonated
+(`iam.serviceAccounts.getAccessToken` is denied even with
+`roles/iam.serviceAccountTokenCreator`) and cannot have keys created. The grant was
+verified by reading the IAM policy and is confirmed end-to-end by the CI run that
+follows the commit recording it.
 
 ## 4. Auth
 
@@ -91,20 +120,22 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 | Callables | 11/11 enforce App Check in code (probe → 401) |
 | Deployed functions | 25, all `nodejs24`, updated 2026-12-10T13:55Z |
 | Scheduler jobs | 13, all ENABLED, all last attempts `ok` |
-| Extension | `firestore-send-email` 0.2.10 ACTIVE |
+| Extension | `firestore-send-email` 0.2.10 ACTIVE, last updated 2026-08-13, no replacement kit offered |
 
 ## 6. Open items
 
-1. **DMARC** — record above (§2).
-2. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
+1. **DMARC** — record above (§2). Still the only missing email record.
+2. **Browser key referrer restriction** — blocked by Google (§3). Revisit only after
+   identifying the Maps/Places caller that makes the key ineligible.
+3. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
    would be `0 issue "pki.goog"`. Do not add a CAA record without this value: a wrong CAA blocks
    certificate renewal and takes the site down over HTTPS.
-3. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
+4. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
    secret parameters and Secret Manager shows no secrets. Anyone with Cloud Run viewer on the
    project can read the Gmail app password. Fixing it means rotating the app password and
    reconfiguring the extension.
-4. **No billing budget alert verified** — the Cloud Billing Budget API is disabled on the quota
+5. **No billing budget alert verified** — the Cloud Billing Budget API is disabled on the quota
    project, so it could not be read. Check Billing → Budgets & alerts in the console.
-5. **Privacy / Terms pages** still return 404 in every locale.
-6. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
-7. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
+6. **Privacy / Terms pages** still return 404 in every locale.
+7. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
+8. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
