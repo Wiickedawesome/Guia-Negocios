@@ -188,7 +188,13 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
      (the latter re-granted automatically by the CLI on deploy).
    - End-to-end delivery test: a document written to the `mail` collection reached
      `delivery.state=SUCCESS`, `accepted=1`, `rejected=0` — so the secret-backed credential
-     really authenticates against Gmail SMTP.
+     really authenticates against Gmail SMTP. Server response:
+     `250 2.0.0 OK … - gsmtp`, `accepted = info@guianegocios.net`, `attempts = 1`.
+   - **Old app password revoked 2026-12-11.** `myaccount.google.com/apppasswords` now lists
+     exactly one credential, `Firebase Email 2026-12` (created 2026-12-11). The prior
+     `Firebase Email` credential (created Aug 11, last used Sep 23) was deleted, so the leaked
+     value is dead. A delivery test run **after** the revocation still returned
+     `state=SUCCESS` / `accepted=1`, proving the surviving credential is the one in use.
    - **Neither the old nor the new app password was ever committed.** `git log -S` finds zero
      commits for either value, and a working-tree scan finds zero files containing them.
    - **Deploy mechanics:** `firebase.json` holds `"extensions": { "firestore-send-email":
