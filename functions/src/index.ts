@@ -1035,13 +1035,30 @@ export const submitContactForm = onCall(
 // so the server, not the browser, decides when to give up.
 export const generateAiContent = onCall({ cors: true, invoker: 'public', timeoutSeconds: 300, enforceAppCheck: true }, async (request) => {
   assertAdmin(request);
-  const { prompt, temperature, model: requestedModel } = request.data || {};
+  const { prompt, temperature, model: requestedModel, research } = request.data || {};
   if (!prompt) {
     throw new HttpsError('invalid-argument', 'Prompt is required.');
   }
 
+  // Optional grounding: callers pass the topic queries, never a key. The brief is
+  // built server-side so the Brave key stays in Firestore, and an empty brief
+  // leaves the prompt exactly as the caller wrote it.
+  const researchQueries = Array.isArray(research)
+    ? research.filter((q: unknown): q is string => typeof q === 'string' && q.trim() !== '').slice(0, 3)
+    : [];
+
   try {
-    const text = await generateContentWithAi(prompt, {
+    let groundedPrompt = prompt;
+    if (researchQueries.length > 0) {
+      const { buildResearchBrief, formatResearchBrief } = await import('./webSearch.js');
+      const brief = await buildResearchBrief(researchQueries, { perQuery: 5, maxSources: 8 });
+      const researchSection = formatResearchBrief(brief);
+      if (researchSection) {
+        groundedPrompt = `${prompt}\n${researchSection}`;
+      }
+    }
+
+    const text = await generateContentWithAi(groundedPrompt, {
       model: requestedModel,
       temperature
     });

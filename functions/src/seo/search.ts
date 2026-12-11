@@ -1,14 +1,16 @@
 /**
- * Web search wrapper with quota tracking for the SEO agent.
+ * Quota-aware wrapper around the shared web-search primitives.
  *
- * Backed by Brave Search when a key is saved in Admin → Settings (braveKey),
- * otherwise falls back to Google Autocomplete suggestions (free, no quota).
- * Every network call must go through searchWithQuota so the orchestrator can
- * enforce per-skill caps and resume cursors.
+ * The network calls live in ../webSearch.ts so the content generators can use
+ * the same backend. This module adds the per-skill quota bookkeeping the agent
+ * orchestrator needs (caps + resume cursors) and the Search Console helper.
+ *
+ * URL search and query suggestion are separate entry points on purpose — see
+ * the header of ../webSearch.ts for why they are not interchangeable.
  */
 
-import { getFirestore } from 'firebase-admin/firestore';
-import { getSetting, getGscSiteUrl } from './config.js';
+import { getGscSiteUrl } from './config.js';
+import { isWebSearchConfigured, searchWeb, suggestQueries, type SuggestResult } from '../webSearch.js';
 import type { SkillContext } from './types.js';
 
 export interface SearchHit {
@@ -18,29 +20,19 @@ export interface SearchHit {
   displayLink?: string;
 }
 
-const AUTOCOMPLETE_TIMEOUT_MS = 3000;
-
-/** Brave Search API key (saved in settings/admin.braveKey), if any. */
-async function getBraveKey(): Promise<string | undefined> {
-  return getSetting(getFirestore(), 'braveKey');
-}
-
-/** Free Google Autocomplete suggestions (no key, no quota charge needed). */
-async function autocompleteSuggestions(query: string): Promise<string[]> {
-  try {
-    const url = `http://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(query)}&hl=es`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(AUTOCOMPLETE_TIMEOUT_MS) });
-    if (!res.ok) return [];
-    const data: any = await res.json();
-    return Array.isArray(data?.[1]) ? data[1] : [];
-  } catch {
-    return [];
-  }
-}
+export { isWebSearchConfigured };
 
 /**
- * Run a web search query, charging 1 quota unit. Returns null when the cap is
- * exhausted (caller should write a resume cursor and bail).
+ * Run a web search, charging 1 quota unit.
+ *
+ * Returns null when the per-skill cap is exhausted (caller writes a resume
+ * cursor and bails), and [] when no search backend is configured or the query
+ * failed.
+ *
+ * It deliberately no longer falls back to Google Autocomplete: those pseudo
+ * hits carried `link: ''`, so every consumer filtered them out and the skill
+ * still reported `ok` with zero findings. Callers that need query suggestions
+ * must use suggestWithQuota(), which returns query strings.
  */
 export async function searchWithQuota(
   ctx: SkillContext,
@@ -48,36 +40,29 @@ export async function searchWithQuota(
   numResults = 10
 ): Promise<SearchHit[] | null> {
   if (!ctx.consumeQuery()) return null;
+  const hits = await searchWeb(query, numResults);
+  // exactOptionalPropertyTypes: displayLink must be absent, not undefined.
+  return hits.map((h) => ({
+    title: h.title,
+    link: h.url,
+    snippet: h.snippet,
+    ...(h.host ? { displayLink: h.host } : {}),
+  }));
+}
 
-  const apiKey = await getBraveKey();
-  if (apiKey) {
-    try {
-      const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${numResults}`;
-      const res = await fetch(url, {
-        headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (res.ok) {
-        const json: any = await res.json();
-        const hits: SearchHit[] = (json.web?.results || []).map((r: any) => ({
-          title: r.title || '',
-          link: r.url || '',
-          snippet: r.description || '',
-          displayLink: r.meta_url?.hostname || undefined,
-        }));
-        return hits;
-      }
-      console.warn('[seo-agent] Brave Search HTTP', res.status);
-      return [];
-    } catch (err) {
-      console.warn('[seo-agent] Brave Search failed:', err);
-      return [];
-    }
-  }
-
-  // Fallback: keyword expansion via Google Autocomplete (free).
-  const suggestions = await autocompleteSuggestions(query);
-  return suggestions.slice(0, numResults).map((title) => ({ title, link: '', snippet: 'autocomplete-suggestion' }));
+/**
+ * Suggest real search queries for a seed phrase, charging 1 quota unit so the
+ * skill cap still bounds total network units. Returns null when the cap is
+ * exhausted; otherwise a SuggestResult whose `ok` separates "no completions"
+ * from "endpoint failed".
+ */
+export async function suggestWithQuota(
+  ctx: SkillContext,
+  seed: string,
+  limit = 8
+): Promise<SuggestResult | null> {
+  if (!ctx.consumeQuery()) return null;
+  return suggestQueries(seed, limit);
 }
 
 /**

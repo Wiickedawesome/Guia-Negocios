@@ -9,7 +9,7 @@
 
 import * as cheerio from 'cheerio';
 import { getFirestore } from 'firebase-admin/firestore';
-import { searchWithQuota } from './search.js';
+import { isWebSearchConfigured, searchWithQuota } from './search.js';
 import type { SkillContext, SkillResult } from './types.js';
 
 const OUR_DOMAIN = 'guianegocios.net';
@@ -58,6 +58,18 @@ async function fetchMetrics(url: string): Promise<PageMetrics | null> {
 
 export async function runSerpAnalysis(ctx: SkillContext): Promise<SkillResult> {
   const db = getFirestore();
+
+  // Needs real result URLs: a competitor cannot be identified without one.
+  // Without a Brave key every search returns [], so the old path crawled
+  // nothing and still reported `ok` with zero findings.
+  if (!(await isWebSearchConfigured())) {
+    return {
+      status: 'skipped',
+      findings: 0,
+      queriesUsed: ctx.queriesUsed(),
+      summary: { reason: 'no web search backend configured (settings/admin.braveKey)' },
+    };
+  }
 
   // Read top keywords from rank-history (last 7 days) + striking keywords.
   const since = new Date(Date.now() - 7 * 86_400_000);

@@ -179,6 +179,22 @@ export const scheduledContentEngine = onSchedule({
     // 4. Generate bilingual publication-grade draft (human review required)
     const { generateContentWithAi } = await import("./ai.js");
 
+    // --- Phase 4: Live research grounding ---
+    // The model's own recall is the fabrication risk, so give it real dated
+    // sources to write from. formatResearchBrief() returns "" when no search
+    // backend is configured, which degrades cleanly to the previous prompt.
+    const { buildResearchBrief, formatResearchBrief } = await import("./webSearch.js");
+    const research = await buildResearchBrief([targetKeyword], { perQuery: 5, maxSources: 8 });
+    const researchSection = formatResearchBrief(research);
+    if (research.searchConfigured && research.sources.length === 0) {
+      console.warn("Content engine: web search configured but returned no sources for", targetKeyword);
+    }
+
+    // The "Fuentes Oficiales" section must not become a list of guessed URLs.
+    const sourcesRule = research.sources.length > 0
+      ? `with 4-6 links — use the URLs under LIVE RESEARCH SOURCES first, and name the official authorities (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue) only at their real domain root.`
+      : `with 4-6 verified links (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue, dnb.com).`;
+
     const systemRules = `
 You are the lead bilingual SEO/AEO/GEO strategist and executive editor for GUIA DE NEGOCIOS, a bilingual (Spanish/English) business consultancy headquartered in Knoxville, Tennessee, serving Hispanic entrepreneurs nationwide and internationally.
 
@@ -195,13 +211,13 @@ VOICE & BRAND:
 ARTICLE SPECIFICATION:
 - 2,000-3,500 words per language version. Short paragraphs (2-3 sentences max).
 - AEO: immediately under each H2, a 1-2 sentence direct-answer definition (optimized for Google AI Overviews / Perplexity / ChatGPT).
-- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, "## Ejemplos Prácticos y Casos de Estudio" (2 cases with Solución Aplicada / Resultado Clave), "## Errores Críticos que Debe Evitar" (with real penalties), closing CTA to /es/contact/ and /en/contact/, and "## Fuentes Oficiales y Recursos Consultados" (ES) / "## Official Sources & Authoritative References" (EN) with 4-6 verified links (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue, dnb.com).
+- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, "## Ejemplos Prácticos y Casos de Estudio" (2 cases with Solución Aplicada / Resultado Clave), "## Errores Críticos que Debe Evitar" (with real penalties), closing CTA to /es/contact/ and /en/contact/, and "## Fuentes Oficiales y Recursos Consultados" (ES) / "## Official Sources & Authoritative References" (EN) ${sourcesRule}
 - Embed exactly 2 image placeholders in the body using these EXACT tokens, each with your own alt text written in that body's language:
   Spanish body: ![descripción breve en español](IMG_SLOT_1) and ![descripción breve en español](IMG_SLOT_2)
   English body: ![brief English description](IMG_SLOT_1) and ![brief English description](IMG_SLOT_2)
   Never reuse an English caption in the Spanish body.
 - Embed 2-3 custom HTML/CSS infographic components (metric grids, bar charts, checklists, timelines). All HTML flush to column 0. Vary light theme (white card, slate border) and dark theme (#1A2E35 card, #F0C850 gold accents). Vary placement naturally per article — never adjacent to an image, and leave at least one prose-only H2 section between two visual sections.
-- Provide a 2-4 word English photo search term for the cover image related to the topic.${relatedLinksText}
+- Provide a 2-4 word English photo search term for the cover image related to the topic.${researchSection}${relatedLinksText}
 
 OUTPUT FORMAT (STRICT - use these exact delimited blocks, no JSON):
 ===TITLE_ES===
@@ -291,6 +307,10 @@ Generate the complete draft now.`;
       targetKeyword,
       gscPositionAtDraft: Math.round(targetKeywordRow.position || 0),
       gscImpressionsAtDraft: targetKeywordRow.impressions || 0,
+      // Audit trail: the exact live sources the draft was written from, so a
+      // reviewer can check any claim instead of trusting the model.
+      researchSources: research.sources.map((s) => ({ title: s.title, url: s.url, host: s.host })),
+      researchQueries: research.queries,
       author: "Guia Negocios Team",
       authorAvatar: "/images/team-avatar.webp",
       readTime: 9,

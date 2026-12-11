@@ -183,12 +183,20 @@ const AI_GENERATE_TIMEOUT_MS = 330_000;
  *
  * The callable owns model selection, Vertex AI credentials and App Check
  * enforcement, so there is no client-side model list to drift out of date.
+ *
+ * `research` passes topic queries, never a key: when present the server fetches
+ * live sources and appends a citation block to the prompt, so the draft can
+ * quote real pages instead of the model's recall.
  */
-async function requestGeneratedText(promptText: string): Promise<string> {
+async function requestGeneratedText(promptText: string, research?: string[]): Promise<string> {
   const generateAi = httpsCallable(functions, 'generateAiContent', {
     timeout: AI_GENERATE_TIMEOUT_MS
   });
-  const { data } = await generateAi({ prompt: promptText });
+  const payload: { prompt: string; research?: string[] } = { prompt: promptText };
+  const queries = (research ?? []).map((q) => q.trim()).filter(Boolean);
+  if (queries.length > 0) payload.research = queries.slice(0, 3);
+
+  const { data } = await generateAi(payload);
   const text = (data as { text?: string })?.text;
   if (!text) {
     throw new Error('The AI service returned an empty response.');
@@ -203,9 +211,9 @@ async function requestGeneratedText(promptText: string): Promise<string> {
  * 403 as "authenticating, try again", which hid permanent failures.
  */
 export const aiModel = {
-  async generateContent(prompt: any) {
+  async generateContent(prompt: any, options: { research?: string[] } = {}) {
     try {
-      const text = await requestGeneratedText(toPromptText(prompt));
+      const text = await requestGeneratedText(toPromptText(prompt), options.research);
       return { response: { text: () => text } };
     } catch (err: any) {
       console.error('AI generation failed:', err);

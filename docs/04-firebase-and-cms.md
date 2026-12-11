@@ -87,6 +87,21 @@ The database currently has **18 root collections**. The public-facing content on
 
 The remaining collections are written by the SEO agent and its admin pages: `agent-runs`, `seoAudits`, `keywords`, `keyword-gaps`, `backlinks`, `reports`, `citation-audits`, `onpage-audits`, `linkOutreach`, `integrations`. `reports` is shared — the agent writes `reports/seo-weekly__<date>` documents alongside human-created reports, which is intentional.
 
+### Web search and AI grounding
+
+All outbound search lives in `functions/src/webSearch.ts` (see ADR 004 in `docs/06-troubleshooting-and-decision-logs.md`):
+
+| Function | Backend | Returns |
+|---|---|---|
+| `searchWeb(query, count)` | Brave Web Search (`X-Subscription-Token`) | real URLs + snippets; `[]` when no key or on failure |
+| `suggestQueries(seed, limit)` | Google Autocomplete | `{ suggestions, ok }` — real query strings; `ok:false` means the endpoint failed, an empty list with `ok:true` means Google has no completions |
+| `buildResearchBrief(queries)` | `searchWeb` | de-duplicated, capped `WebSource[]` |
+| `formatResearchBrief(brief)` | — | prompt block with citation rules, or `""` when there is nothing to cite |
+
+The Brave key is `settings/admin.braveKey`, read at call time — saving or rotating it needs no deploy. **The key never reaches the browser:** the `generateAiContent` callable accepts an optional `research: string[]` of topic queries and builds the brief server-side.
+
+Content drafts produced by `scheduledContentEngine` store `researchSources[]` and `researchQueries[]` so a reviewer can check any figure against the exact pages the model was given.
+
 > **Rules summary:** public read for `blogs` / `landingPages` / `seoSchemas`; anonymous **create** for `contacts` / `notifications` / `mail`; everything else admin-only. "Admin" is determined by **email** (`email.lower().matches('.*@guianegocios[.]net')`), not by `request.auth != null`. `endsWith` is not a valid rules function and fails validation silently.
 
 ---

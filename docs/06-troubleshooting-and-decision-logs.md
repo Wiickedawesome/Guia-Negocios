@@ -53,3 +53,17 @@
 * **Status:** Approved & Implemented
 * **Context:** Tailwind CSS v4 provides native `@tailwindcss/vite` integration, reducing build times and simplifying custom brand design tokens.
 * **Decision:** Updated build pipeline to Tailwind v4 and migrated brand tokens (`brand-primary`, `brand-dark`, `brand-gray`) into `src/styles/global.css`.
+
+### ADR 004 — Live research grounding for every AI-written draft
+* **Date:** 2026-12-11
+* **Status:** Implemented (functions deployed; verified by type-check + live endpoint probes)
+* **Context:** The Brave Web Search key went live on 2026-12-11, but nothing that *wrote* content ever saw the results. `generateContentWithAi()` had no tools, no grounding and no source list, so every article, FAQ and meta description was written from model recall alone — the same recall that had already produced unverifiable figures. Separately, the SEO agent's search layer reported `ok` with zero findings whenever no search backend was configured, and `keyword-gaps` used a web result's `title` (an article headline such as *"Cómo Crear una LLC en Tennessee en 2026: Guía Completa"*) as a tracked keyword.
+* **Decision:** one shared primitive module, `functions/src/webSearch.ts`, and honest reporting from every consumer.
+  * `searchWeb()` — Brave Web Search; real URLs + snippets. Returns `[]` if no key or on failure.
+  * `suggestQueries()` — Google Autocomplete; real **query strings**. Returns `{ suggestions, ok }` so an empty answer (Google simply has no completions) is never confused with a failed endpoint.
+  * `buildResearchBrief()` / `formatResearchBrief()` — de-duplicated, capped source list rendered as a prompt block with citation rules; renders `""` when there is nothing to cite, so prompts are byte-identical to before when unconfigured.
+  * **URLs and suggestions are not interchangeable.** Brave has no working suggestion endpoint (its `/res/v1/suggest` path answers with an HTML document — verified 2026-12-11), and a web result's `title` is an article headline, not a keyword. Query expansion must use Autocomplete; competitor/backlink work must use web search.
+  * Grounded surfaces: `contentEngine` (scheduled Wednesday drafts, which also persist `researchSources`/`researchQueries` on the draft for review) and the admin blog generator via an optional `research: string[]` argument on the `generateAiContent` callable. The **key never leaves the server** — callers pass topic queries only.
+  * Honest degradation: `serp-analysis`, both backlink sweeps and `keyword-gaps` discovery now return `status: 'skipped'` with a reason instead of `ok` with 0 findings. `searchWithQuota()` no longer fabricates `link: ''` pseudo-hits from Autocomplete.
+  * `dataJournalism` deliberately **not** grounded: it is a dataset-metadata reporter whose contract is "we hold metadata only, derive no statistic", and injecting unrelated web snippets would weaken that guard rather than strengthen it.
+* **Consequences:** drafts can now be fact-checked against a named source list. Verified figures still require a human reviewer; grounding constrains what the model may assert, it does not make the model correct. Cost is bounded — a content-engine run costs at most 1 search, and discovery costs 0 (Autocomplete is free but still counts against `maxQueriesPerSkill` so one cap bounds all network units).

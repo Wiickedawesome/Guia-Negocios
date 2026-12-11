@@ -3,13 +3,15 @@
  *
  * Pass 1 — striking distance: GSC queries ranked 11-30 with >=10 impressions in
  * the last 28d that aren't already tracked in /keywords.
- * Pass 2 — discovery: searchWithQuota (Brave if configured, else Autocomplete)
- * expansion of top seed queries to surface new opportunities.
+ * Pass 2 — discovery: Google Autocomplete expansion of seed queries, which
+ * returns real QUERY STRINGS. It must not use web search results for this: a
+ * result's `title` is an article headline ("Cómo Crear una LLC en Tennessee
+ * en 2026: Guía Completa"), which is not a searchable keyword.
  * Writes to /keyword-gaps (bilingual: ES and EN keywords share the same pass).
  */
 
 import { getFirestore } from 'firebase-admin/firestore';
-import { gscQuery, searchWithQuota } from './search.js';
+import { gscQuery, suggestWithQuota } from './search.js';
 import type { SkillContext, SkillResult } from './types.js';
 
 const STRIKING_MIN_POSITION = 11;
@@ -69,15 +71,22 @@ export async function runKeywordGaps(ctx: SkillContext): Promise<SkillResult> {
     console.warn('[keyword-gaps] GSC striking-distance pass failed:', err);
   }
 
-  // ── Pass 2: discovery via searchWithQuota (Brave or Autocomplete fallback) ──
+  // ── Pass 2: discovery via real query suggestions (Google Autocomplete) ──
   let found = 0;
+  let suggestionFailures = 0;
   for (const seed of SEED_QUERIES) {
     if (!ctx.hasQuota()) break;
-    const hits = await searchWithQuota(ctx, seed, 8);
-    if (!hits) break; // quota exhausted
-    for (const h of hits) {
-      const kw = h.title;
-      if (!kw || existing.has(kw.toLowerCase())) continue;
+    const result = await suggestWithQuota(ctx, seed, 8);
+    if (result === null) break; // quota exhausted
+    // An empty but successful answer means Google has no completions for this
+    // prefix; only an unreachable/failed endpoint counts as a skipped pass.
+    if (!result.ok) {
+      suggestionFailures++;
+      continue;
+    }
+    for (const suggestion of result.suggestions) {
+      const kw = suggestion.trim();
+      if (kw.length < 3 || existing.has(kw.toLowerCase())) continue;
       findings.push({
         id: `discovery__${kw.toLowerCase().replace(/\s+/g, '_')}`.slice(0, 200),
         data: {
@@ -114,12 +123,28 @@ export async function runKeywordGaps(ctx: SkillContext): Promise<SkillResult> {
     }
   }
 
+  const discoveryUnavailable = found === 0 && suggestionFailures === SEED_QUERIES.length;
+
+  let status: SkillResult['status'] = 'ok';
+  let error: string | undefined;
+  if (writeErrors > 0) {
+    status = 'partial';
+    error = `${writeErrors} of ${findings.length} keyword-gap writes failed`;
+  } else if (discoveryUnavailable) {
+    // Never report plain success when a whole pass could not run.
+    status = 'skipped';
+    error = 'Query suggestion endpoint returned nothing for every seed; discovery pass did not run.';
+  }
+
   return {
-    // Never report plain success when writes were lost.
-    status: writeErrors > 0 ? 'partial' : 'ok',
-    ...(writeErrors > 0 ? { error: `${writeErrors} of ${findings.length} keyword-gap writes failed` } : {}),
+    status,
+    ...(error ? { error } : {}),
     findings: written,
     queriesUsed: ctx.queriesUsed(),
-    summary: { striking: findings.filter((f) => f.data.type === 'striking-distance').length, discovery: found, written },
+    summary: {
+      striking: findings.filter((f) => f.data.type === 'striking-distance').length,
+      discovery: found,
+      written,
+    },
   };
 }

@@ -9,7 +9,7 @@
  */
 
 import { getFirestore } from 'firebase-admin/firestore';
-import { searchWithQuota, type SearchHit } from './search.js';
+import { isWebSearchConfigured, searchWithQuota, type SearchHit } from './search.js';
 import type { SkillContext, SkillResult } from './types.js';
 
 const SEED_QUERIES = [
@@ -55,6 +55,18 @@ async function runProspectSweep(
 ): Promise<SkillResult> {
   const db = getFirestore();
   const prospects = new Map<string, Prospect>();
+
+  // A prospect is a URL. Without a search backend every query returns [] and the
+  // sweep used to report `ok` with zero findings, which reads as "no prospects
+  // exist" instead of "nothing was searched".
+  if (!(await isWebSearchConfigured())) {
+    return {
+      status: 'skipped',
+      findings: 0,
+      queriesUsed: ctx.queriesUsed(),
+      summary: { kind, reason: 'no web search backend configured (settings/admin.braveKey)' },
+    };
+  }
 
   for (const query of queries) {
     if (!ctx.hasQuota()) break;
