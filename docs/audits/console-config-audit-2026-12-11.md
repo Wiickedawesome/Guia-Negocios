@@ -22,7 +22,7 @@ token, the Firestore Admin SDK, or `curl`. Items marked **ACTION** are not yet d
 | MX | `1 smtp.google.com` | ok |
 | SPF | `v=spf1 include:_spf.google.com ~all` | ok |
 | DKIM | `google._domainkey` 2048-bit RSA | ok |
-| **DMARC** | **missing** | **ACTION** |
+| **DMARC** | `v=DMARC1; p=quarantine; rua=mailto:info@guianegocios.net; fo=1` — published 2026-12-11 | **ok** |
 | CAA | missing | optional (see §6) |
 | TLS | Google Trust Services `WR3`, valid to 2027-01-28 | ok |
 
@@ -30,26 +30,20 @@ Outbound mail from the site goes through `smtps://smtp.gmail.com` as `info@guian
 (read from the `ext-firestore-send-email-processqueue` Cloud Run env). Both senders
 (Workspace webmail and Gmail SMTP) are Google-authenticated, so SPF and DKIM both align.
 
-### DMARC record to add — Namecheap → Advanced DNS → Add New Record
+### DMARC — published 2026-12-11
+
+Namecheap → Advanced DNS → Host Records (`_dmarc`, TXT, Automatic TTL):
 
 ```
-Type:  TXT Record
-Host:  _dmarc
-Value: v=DMARC1; p=quarantine; rua=mailto:info@guianegocios.net; fo=1
-TTL:   Automatic
+v=DMARC1; p=quarantine; rua=mailto:info@guianegocios.net; fo=1
 ```
 
-`p=quarantine` is safe here because no third-party sender exists. Use `p=none` instead if a
-newsletter or CRM is later found sending as this domain.
+The authoritative nameservers and Google Public DNS both return it, so the domain is now
+protected against sender spoofing while `rua` aggregates arrive at the inbox.
 
-Verify:
-
-```bash
-dig +short TXT _dmarc.guianegocios.net
-```
-
-Then send a message from `info@guianegocios.net` to a Gmail address and confirm the received
-headers contain `spf=pass` and `dkim=pass` plus a `dmarc=pass` line.
+`p=quarantine` is safe because both senders are Google-authenticated and DKIM/SPF both align.
+If a newsletter or CRM is later found sending as this domain, drop to `p=none` while adding it
+to the SPF include list.
 
 ## 3. API keys — 3 existed, 1 remains
 
@@ -124,18 +118,19 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 
 ## 6. Open items
 
-1. **DMARC** — record above (§2). Still the only missing email record.
-2. **Browser key referrer restriction** — blocked by Google (§3). Revisit only after
+1. **Browser key referrer restriction** — blocked by Google (§3). Revisit only after
    identifying the Maps/Places caller that makes the key ineligible.
-3. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
+2. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
    would be `0 issue "pki.goog"`. Do not add a CAA record without this value: a wrong CAA blocks
    certificate renewal and takes the site down over HTTPS.
-4. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
+3. **Extension SMTP credential is a plaintext Cloud Run env var.** Extension 0.2.10 predates
    secret parameters and Secret Manager shows no secrets. Anyone with Cloud Run viewer on the
    project can read the Gmail app password. Fixing it means rotating the app password and
    reconfiguring the extension.
-5. **No billing budget alert verified** — the Cloud Billing Budget API is disabled on the quota
+4. **No billing budget alert verified** — the Cloud Billing Budget API is disabled on the quota
    project, so it could not be read. Check Billing → Budgets & alerts in the console.
-6. **Privacy / Terms pages** still return 404 in every locale.
-7. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
-8. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
+5. **Privacy / Terms pages** still return 404 in every locale.
+6. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
+7. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
+8. **Optional DMARC follow-up:** send one message from `info@guianegocios.net` to a Gmail address
+   and confirm the received headers carry `spf=pass`, `dkim=pass` and `dmarc=pass`.
