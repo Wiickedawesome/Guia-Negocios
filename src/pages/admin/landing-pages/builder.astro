@@ -687,13 +687,22 @@ CRITICAL BRAND & DESIGN SYSTEM RULES (RICH COLORS, MAGNETIC COPY, DYNAMIC LAYOUT
 7. Output ONLY raw HTML string wrapped in <div class="builder-block ...">...</div>. Do NOT include markdown code fences.
 `;
 
-        const result = await aiModel.generateContent(systemPrompt);
+        // Ground only a full-page generation. Edits ("hazlo más corto") carry no
+        // searchable intent, so each would pay for a search that returns nothing.
+        const replaceWholeCanvas =
+          userPrompt.toLowerCase().includes('completa') ||
+          userPrompt.toLowerCase().includes('entire') ||
+          canvas.querySelectorAll('.builder-block').length === 0;
+        const researchQueries = replaceWholeCanvas && title.trim() ? [title.trim()] : [];
+
+        const result = await aiModel.generateContent(systemPrompt, { research: researchQueries });
+
         let rawHtml = result.response.text().trim();
         rawHtml = rawHtml.replace(/```html\s*/gi, '').replace(/```\s*$/gi, '').trim();
 
         if (emptyState) emptyState.style.display = 'none';
 
-        if (userPrompt.toLowerCase().includes('completa') || userPrompt.toLowerCase().includes('entire') || canvas.querySelectorAll('.builder-block').length === 0) {
+        if (replaceWholeCanvas) {
           canvas.innerHTML = rawHtml;
           canvas.querySelectorAll('.builder-block').forEach(b => attachBlockEvents(b as HTMLElement));
         } else if (activeBlock && (userPrompt.toLowerCase().includes('modificar') || userPrompt.toLowerCase().includes('cambiar') || userPrompt.toLowerCase().includes('edit'))) {
