@@ -94,7 +94,7 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
     import { escapeHtml } from '../../utils/escape-html';
     import { getUniqueUnsplashPhoto } from '../../utils/unsplash';
     import { getRelevantCitations, AUTHORITATIVE_SOURCES } from '../../utils/research';
-    import { getBrandVoicePrompt } from '../../utils/brand-voice';
+    import { getArticleShapePrompt, getBrandVoicePrompt } from '../../utils/brand-voice';
     import { getInfographicSystemPrompt } from '../../utils/infographics';
     import {
       buildInternalLinkAllowlist,
@@ -278,12 +278,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
         const prompt = `
           You are the lead bilingual SEO, AEO (Answer Engine Optimization), GEO (Generative Engine Optimization), and business consultancy strategist for GUIA DE NEGOCIOS.
           ${getBrandVoicePrompt()}
+          ${getArticleShapePrompt()}
           Topic: "${topic}".
           ${customKeywords ? `Target Keywords: "${customKeywords}".` : ''}
           Primary Focus: ${primaryLang === 'es' ? 'Spanish (with full English translation)' : 'English (with full Spanish translation)'}.
           ${renderInternalLinkPrompt(linkAllowlist)}
           
-          Generate a comprehensive, deeply informative, research-backed, long-form blog post in both Spanish and English versions. Each language version must be 3,500-5,000 words — this is a hard floor, because a shorter article is rejected by the quality gate. Reach that length with specifics (named forms, exact steps, real deadlines, worked examples), never with padding or restated introductions.
+          Generate a comprehensive, deeply informative, research-backed, long-form blog post in both Spanish and English versions. Each language version must be 2,000-3,500 words — this is a hard floor, because a shorter article is rejected by the quality gate. Reach that length with specifics (named forms, exact steps, real deadlines, worked examples), never with padding or restated introductions.
           
           GEOGRAPHIC SCOPE & AUDIENCE INTELLIGENCE (CRITICAL):
           - Country-Wide & International Audience (Default): GUIA DE NEGOCIOS serves entrepreneurs nationwide across all 50 U.S. states and internationally (Latin America, Spain, and global founders).

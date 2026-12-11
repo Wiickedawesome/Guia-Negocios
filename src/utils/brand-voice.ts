@@ -24,6 +24,27 @@ export const BRAND_FACTS = {
   ],
 } as const;
 
+/**
+ * A tiny contrastive example of the two things that most often go wrong: an
+ * AEO answer block that opens with throat-clearing instead of an answer, and a
+ * section that restates its heading instead of adding depth.
+ *
+ * Kept as a bad/good PAIR on purpose. A model imitates an example literally, so
+ * a "good paragraph" example gets copied word for word; showing the failure
+ * mode it must avoid teaches the rule without supplying copyable prose.
+ */
+export function getArticleShapePrompt(): string {
+  return `
+SHAPE RULES — these two failures are the most common reason a draft is rejected:
+1. Under every H2, the FIRST sentence must answer the heading. No warm-up.
+   WRONG: "En el mundo actual de los negocios, es importante entender que este tema juega un papel fundamental..."
+   RIGHT: "El EIN es el número de identificación fiscal federal que el IRS asigna a su entidad. Se solicita una vez y no cambia."
+2. Every H2 must add NEW information. If a section could be deleted without losing a fact, delete it and write a different one instead.
+   WRONG: a "Beneficios" section that repeats the intro's claims in shorter words.
+   RIGHT: a section carrying a number, a deadline, a form name, or a worked example that appears nowhere else.
+3. Length comes from more of those specifics, never from more paragraphs saying the same thing.`.trim();
+}
+
 export function getBrandVoicePrompt(): string {
   return `
 BRAND VOICE & EDITORIAL IDENTITY — GUIA DE NEGOCIOS (MANDATORY):

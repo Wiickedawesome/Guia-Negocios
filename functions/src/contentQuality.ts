@@ -11,9 +11,12 @@
  * for 2,000-3,500. Nothing measured that gap, so nothing reported it.
  */
 
-/** Word target for one language version. */
-export const WORD_MIN = 3500;
-export const WORD_MAX = 5000;
+/**
+ * Word target for ONE language version. Both languages are generated, so a
+ * finished bilingual post is 4,000-7,000 words. 2,500 is the intended average.
+ */
+export const WORD_MIN = 2000;
+export const WORD_MAX = 3500;
 
 /** Brand palette. Anything else with real chroma in CSS/HTML is a violation. */
 export const ALLOWED_HEX = ['#1B4E2B', '#F0C850', '#1A2E35', '#F2F7F4', '#1E2A2F', '#D92D3C'];
@@ -40,6 +43,26 @@ function isNeutralHex(hex: string): boolean {
 
 /** Internal paths an article may link to without an allowlist entry. */
 const ALWAYS_ALLOWED_PATHS = ['/es/contact/', '/en/contact/'];
+
+/** Phrasings that make a dollar amount OUR price rather than a third party's. */
+const OUR_PRICE_MARKERS =
+  /\b(nuestro paquete|nuestros paquetes|nuestro servicio|nuestros servicios|nuestro precio|nuestros precios|nuestra tarifa|nuestras tarifas|our package|our packages|our service|our services|our fee|our fees|our price|our prices)\b/;
+
+/** Phrasings that make a nearby dollar amount someone else's published fee. */
+const THIRD_PARTY_FEE_MARKERS =
+  /\b(banco|bank|bancos|irs|sos\.tn\.gov|sba|tn\.gov|estado|state|condado|county|saldo m[ií]nimo|minimum balance|tarifa mensual|monthly fee|annual fee|cuota anual)\b/;
+
+/**
+ * Position of the LAST match of `pattern` in `text`, or -1. Used to decide
+ * which of two competing cues is nearest the dollar amount.
+ */
+function lastMatchIndex(text: string, pattern: RegExp): number {
+  let last = -1;
+  for (const match of text.matchAll(new RegExp(pattern.source, 'gi'))) {
+    last = match.index ?? last;
+  }
+  return last;
+}
 
 export interface ArticleAudit {
   words: number;
@@ -101,11 +124,21 @@ export function auditArticle(
     }
   }
 
-  // Service prices must never be published. Tennessee's own $300 filing fee and
-  // IRS credit amounts are legitimate; a price next to our own service name is not.
+  // Service prices must never be published. Tennessee's own $300 filing fee,
+  // IRS credit amounts and a third-party bank's monthly fee are all legitimate;
+  // a price attached to OUR service name is not.
+  //
+  // This used to key on bare "desde"/"nuestro", which flagged 9 real bank fees
+  // in an article comparing business accounts ("Cuentas comerciales desde $0 de
+  // saldo mínimo"). It now needs a marker that names our service, and that
+  // marker must be CLOSER to the amount than any third-party one — a fixed
+  // window is not enough, because an unrelated earlier sentence mentioning the
+  // "Secretaría de Estado" would otherwise suppress a genuine violation.
   for (const match of body.matchAll(/\$\s?\d[\d,]*(?:\.\d{2})?(?:\s?\/\s?(?:mes|month|mo))?/gi)) {
-    const context = body.slice(Math.max(0, match.index - 90), match.index + 40).toLowerCase();
-    if (/\b(paquete|bundle|nuestro|nuestra|our (?:fee|price|package)|starting at|desde)\b/.test(context)) {
+    const window = body.slice(Math.max(0, match.index - 120), match.index).toLowerCase();
+    const ours = lastMatchIndex(window, OUR_PRICE_MARKERS);
+    const theirs = lastMatchIndex(window, THIRD_PARTY_FEE_MARKERS);
+    if (ours >= 0 && ours > theirs) {
       violations.push(`possible published price: ${match[0].trim()}`);
     }
   }

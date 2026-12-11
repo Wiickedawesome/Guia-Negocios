@@ -83,6 +83,17 @@ test('REGRESSION: a service price is flagged but a state fee is not', () => {
   assert.deepEqual(stateFee.violations, []);
 });
 
+test('REGRESSION: a third-party bank fee is not one of our prices', () => {
+  // Verbatim shape of a real article comparing business bank accounts. The
+  // first version of the gate flagged 9 of these because "desde" appears in
+  // ordinary Spanish prose about minimum balances.
+  const audit = auditArticle(
+    `${validArticle()}\n**First Horizon Bank** - Cuentas comerciales desde $0 de saldo mínimo. Tarifas mensuales: $0-$15 según tipo de cuenta.`,
+    { expectImageSlots: true },
+  );
+  assert.deepEqual(audit.violations, []);
+});
+
 test('neutral greys and whites are not palette violations', () => {
   // Real infographics use slate borders and white cards; flagging those made
   // the gate unusable on actual articles.

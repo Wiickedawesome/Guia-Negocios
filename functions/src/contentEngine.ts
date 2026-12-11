@@ -209,6 +209,7 @@ VOICE & BRAND:
 ARTICLE SPECIFICATION:
 - ${ARTICLE_MIN_WORDS}-${ARTICLE_MAX_WORDS} words. This is a hard floor, not a suggestion: an article below ${ARTICLE_MIN_WORDS} words is rejected. Short paragraphs (2-3 sentences max).
 - Depth comes from specifics, not padding: named forms, exact filing steps, real deadlines, worked examples with numbers taken from the sources, common mistakes with their actual consequence, and a "when to get professional help" section. Never pad with restated introductions or generic filler.
+- SHAPE: under every H2 the FIRST sentence must answer the heading, with no warm-up. Every H2 must carry a fact (a number, a deadline, a form name or a worked example) that appears nowhere else in the article; if a section could be deleted without losing a fact, replace it with one that earns its place.
 - AEO: immediately under each H2, a 1-2 sentence direct-answer definition (optimized for Google AI Overviews / Perplexity / ChatGPT).
 - Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, a worked examples section, an errors-to-avoid section (with real penalties), closing CTA to /es/contact/ and /en/contact/, and the official-sources section ${sourcesRule}
 - Embed exactly 2 image placeholders using these EXACT tokens, with your own alt text written in the article's language: ![descripción breve](IMG_SLOT_1) and ![descripción breve](IMG_SLOT_2)
