@@ -1,6 +1,21 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { Type } from "@google/genai";
 import { fetchStockPhoto, imageKey, loadUsedImageKeys, recordUsedImage } from "./images.js";
+import { auditArticle, countWords, WORD_MAX as ARTICLE_MAX_WORDS, WORD_MIN as ARTICLE_MIN_WORDS } from "./contentQuality.js";
+
+/**
+ * Measured 2026-12-11: the model produced 22,065 output tokens (11,736 words)
+ * with finishReason STOP and no ceiling at all, so length was never an API
+ * limit — it was the old "2,000-3,500 words per language" instruction, which
+ * the engine also consistently failed to reach (published average 1,412 ES /
+ * 1,496 EN, 8 of 12 Spanish bodies under 2,000).
+ *
+ * Both languages used to share ONE response as delimiter blocks, so each got
+ * half the budget and one bad delimiter lost the pair. Each language now has
+ * its own call and its own full output allowance.
+ */
+const ARTICLE_MAX_OUTPUT_TOKENS = 24576;
 
 interface CoverImage {
   url: string;
@@ -71,27 +86,46 @@ export const scheduledContentEngine = onSchedule({
     const endDate = new Date().toISOString().split("T")[0];
     const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-    // 1. Find Page 2 keyword opportunities (positions 11-25 with real impressions)
+    // 1. Find near-miss keyword opportunities.
+    //
+    // Measured against live GSC for 2026-11-11..2026-12-11 (118 queries):
+    //   pos 11-25, impressions >= 10  -> 0 matches   <- the old filter, every run
+    //   pos 11-25, impressions >=  5  -> 8 matches
+    //   pos 11-30, impressions >=  3  -> 18 matches
+    // The old thresholds were unreachable at this site's traffic volume, so the
+    // engine logged "No Page 2 keywords found" and returned before generating
+    // anything — it had never produced a single draft. Thresholds are now
+    // constants with their measurement next to them, and the run reports how
+    // many candidates it saw so a future silence is diagnosable from the log.
+    const MIN_IMPRESSIONS = 3;
+    const MIN_POSITION = 11;
+    const MAX_POSITION = 30;
+
     const response = await searchconsole.searchanalytics.query({
       siteUrl: gscUrl,
       requestBody: {
         startDate,
         endDate,
         dimensions: ["query"],
-        rowLimit: 200,
+        rowLimit: 500,
         dataState: "all",
       },
     } as any);
 
     const rows = response.data?.rows || [];
     const page2Keywords = rows.filter((row: any) => {
-      const pos = row.position || 0;
-      const impr = row.impressions || 0;
-      return pos >= 11 && pos <= 25 && impr >= 10;
+      const position = row.position || 0;
+      const impressions = row.impressions || 0;
+      return position >= MIN_POSITION && position <= MAX_POSITION && impressions >= MIN_IMPRESSIONS;
     });
 
+    console.log(
+      `GSC window ${startDate}..${endDate}: ${rows.length} queries, ` +
+      `${page2Keywords.length} in position ${MIN_POSITION}-${MAX_POSITION} with >=${MIN_IMPRESSIONS} impressions.`
+    );
+
     if (page2Keywords.length === 0) {
-      console.log("No Page 2 keywords found for content generation.");
+      console.log("No near-miss keywords found for content generation.");
       return;
     }
 
@@ -141,7 +175,7 @@ export const scheduledContentEngine = onSchedule({
       console.warn("Vector search skipped for internal links:", e);
     }
 
-    // 4. Generate bilingual publication-grade draft (human review required)
+    // 4. Generate the draft (human review required)
     const { generateContentWithAi } = await import("./ai.js");
 
     // --- Phase 4: Live research grounding ---
@@ -160,12 +194,11 @@ export const scheduledContentEngine = onSchedule({
       ? `with 4-6 links — use the URLs under LIVE RESEARCH SOURCES first, and name the official authorities (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue) only at their real domain root.`
       : `with 4-6 verified links (IRS.gov, sos.tn.gov, sba.gov, tn.gov/revenue, dnb.com).`;
 
-    const systemRules = `
+    const brandRules = `
 You are the lead bilingual SEO/AEO/GEO strategist and executive editor for GUIA DE NEGOCIOS, a bilingual (Spanish/English) business consultancy headquartered in Knoxville, Tennessee, serving Hispanic entrepreneurs nationwide and internationally.
 
 VOICE & BRAND:
 - Warm but authoritative bilingual advisor. Address readers as "usted" in Spanish. No emojis anywhere.
-- Titles must survive the site's fixed suffix. Rendered titles append " | GUIA NEGOCIOS" (16 characters), and the audit flags anything over 70, so TITLE_ES and TITLE_EN must EACH be 40-54 characters. Cut the subtitle after a colon rather than exceed that.
 - Bilingual parity: ES and EN versions must be equal in depth — native writing, not translation flavor.
 - Trust signals: real dollar amounts, IRS/SBA form numbers, filing timelines, official citations. Zero invented statistics.
 - COLOUR PALETTE LOCK: any HTML/CSS you write may only use #1B4E2B, #F0C850, #1A2E35, #F2F7F4, #1E2A2F, #D92D3C plus Tailwind neutral utilities (slate-*, white, black/10). Blues (#2563EB, #3B82F6), violets (#7C3AED) and every other hex are forbidden.
@@ -174,48 +207,137 @@ VOICE & BRAND:
 - Never claim to be a law firm or CPA; say "we guide you and connect you with licensed professionals" for legal/tax filing topics.
 
 ARTICLE SPECIFICATION:
-- 2,000-3,500 words per language version. Short paragraphs (2-3 sentences max).
+- ${ARTICLE_MIN_WORDS}-${ARTICLE_MAX_WORDS} words. This is a hard floor, not a suggestion: an article below ${ARTICLE_MIN_WORDS} words is rejected. Short paragraphs (2-3 sentences max).
+- Depth comes from specifics, not padding: named forms, exact filing steps, real deadlines, worked examples with numbers taken from the sources, common mistakes with their actual consequence, and a "when to get professional help" section. Never pad with restated introductions or generic filler.
 - AEO: immediately under each H2, a 1-2 sentence direct-answer definition (optimized for Google AI Overviews / Perplexity / ChatGPT).
-- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, "## Ejemplos Prácticos y Casos de Estudio" (2 cases with Solución Aplicada / Resultado Clave), "## Errores Críticos que Debe Evitar" (with real penalties), closing CTA to /es/contact/ and /en/contact/, and "## Fuentes Oficiales y Recursos Consultados" (ES) / "## Official Sources & Authoritative References" (EN) ${sourcesRule}
-- Embed exactly 2 image placeholders in the body using these EXACT tokens, each with your own alt text written in that body's language:
-  Spanish body: ![descripción breve en español](IMG_SLOT_1) and ![descripción breve en español](IMG_SLOT_2)
-  English body: ![brief English description](IMG_SLOT_1) and ![brief English description](IMG_SLOT_2)
-  Never reuse an English caption in the Spanish body.
-- Embed 2-3 custom HTML/CSS infographic components (metric grids, bar charts, checklists, timelines). All HTML flush to column 0. Vary light theme (white card, slate border) and dark theme (#1A2E35 card, #F0C850 gold accents). Vary placement naturally per article — never adjacent to an image, and leave at least one prose-only H2 section between two visual sections.
-- Provide a 2-4 word English photo search term for the cover image related to the topic.${researchSection}${relatedLinksText}
+- Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, a worked examples section, an errors-to-avoid section (with real penalties), closing CTA to /es/contact/ and /en/contact/, and the official-sources section ${sourcesRule}
+- Embed exactly 2 image placeholders using these EXACT tokens, with your own alt text written in the article's language: ![descripción breve](IMG_SLOT_1) and ![descripción breve](IMG_SLOT_2)
+- Embed 2-3 custom HTML/CSS infographic components (metric grids, bar charts, checklists, timelines). All HTML flush to column 0. Vary light theme (white card, slate border) and dark theme (#1A2E35 card, #F0C850 gold accents). Vary placement naturally — never adjacent to an image, and leave at least one prose-only H2 section between two visual sections.${researchSection}${relatedLinksText}`;
 
-OUTPUT FORMAT (STRICT - use these exact delimited blocks, no JSON):
-===TITLE_ES===
-[Título, 40-54 caracteres, sin sufijo de marca]
-===TITLE_EN===
-[Title, 40-54 characters, no brand suffix]
-===SLUG_ES===
-[slug-en-espanol]
-===SLUG_EN===
-[english-slug]
-===META_DESC_ES===
-[150-160 caracteres, descripción SEO en español]
-===META_DESC_EN===
-[150-160 characters, SEO description in English]
-===KEYWORDS===
-[kw1, kw2, kw3, kw4]
-===IMAGE_SEARCH===
-[2-4 word english photo search term]
-===CONTENT_ES===
-[Full Spanish markdown article]
-===CONTENT_EN===
-[Full English markdown article]`;
+    const topicLine = `Topic (real Search Console opportunity, position ${Math.round(targetKeywordRow.position ?? 0)}, ${targetKeywordRow.impressions ?? 0} monthly impressions): "${targetKeyword}"`;
 
-    const prompt = `${systemRules}
+    /**
+     * Metadata is a small structured call so the article calls can return plain
+     * markdown. The old single call returned metadata AND two full articles as
+     * delimiter blocks, which is why one bad delimiter lost both languages and
+     * why neither language got a full budget.
+     */
+    const metaText = await generateContentWithAi(
+      `${topicLine}
 
-Topic (real Search Console opportunity, position ${Math.round(targetKeywordRow.position ?? 0)}, ${targetKeywordRow.impressions ?? 0} monthly impressions): "${targetKeyword}"
+Return ONLY this metadata. Write nothing else, no prose, no markdown fences.
+Fields: titleEs and titleEn must EACH be 40-54 characters (the site appends a 16-character brand suffix, and titles over 70 rendered characters are flagged). metaDescEs and metaDescEn must each be 150-160 characters. Provide 4 keywords and a 2-4 word English photo search term.`,
+      {
+        systemInstruction: brandRules,
+        responseMimeType: "application/json",
+        temperature: 0.3,
+        maxOutputTokens: 2048,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            titleEs: { type: Type.STRING },
+            titleEn: { type: Type.STRING },
+            slugEs: { type: Type.STRING },
+            slugEn: { type: Type.STRING },
+            metaDescEs: { type: Type.STRING },
+            metaDescEn: { type: Type.STRING },
+            keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+            imageSearch: { type: Type.STRING },
+          },
+          required: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "imageSearch"],
+          propertyOrdering: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "imageSearch"],
+        },
+      },
+    );
 
-Generate the complete draft now.`;
+    let meta: Record<string, any> = {};
+    try {
+      meta = JSON.parse(metaText);
+    } catch {
+      console.error("Content engine: metadata response was not JSON. Length:", metaText.length);
+      return;
+    }
 
-    const aiText = await generateContentWithAi(prompt);
-    const parsed = parseDelimited(aiText);
+    /** One language version, one call, one full output budget. */
+    const writeArticle = async (lang: "es" | "en", outline: string): Promise<string> => {
+      const languageSpec = lang === "es"
+        ? `Write the SPANISH version. Address the reader as "usted". Use the H2 section "## Fuentes Oficiales y Recursos Consultados" for sources.`
+        : `Write the ENGLISH version. Native English, not a translation. Match the Spanish version's section structure. Use the H2 section "## Official Sources & Authoritative References" for sources.`;
+      const outlineSpec = outline
+        ? `\nThe Spanish version uses these sections. Cover the same ground in the same order:\n${outline}\n`
+        : "";
+
+      return generateContentWithAi(
+        `${topicLine}
+${outlineSpec}
+${languageSpec}
+
+Return ONLY the finished markdown article. No preamble, no explanation, no code fences — the entire response is the article body.`,
+        {
+          systemInstruction: brandRules,
+          temperature: 0.25,
+          maxOutputTokens: ARTICLE_MAX_OUTPUT_TOKENS,
+        },
+      );
+    };
+
+    const headingsOf = (markdown: string): string =>
+      [...markdown.matchAll(/^##\s+(.+)$/gm)].map((m) => `- ${m[1]}`).join("\n");
+
+    let contentEs = (await writeArticle("es", "")).trim();
+    let contentEn = (await writeArticle("en", headingsOf(contentEs))).trim();
+
+    /**
+     * Never ship a short article silently. If a version comes in under the
+     * floor, ask for the missing depth once, append it, and re-measure. The old
+     * path never measured length at all, so 414-word stubs were saved as if
+     * they were finished articles.
+     */
+    const extendIfShort = async (markdown: string, lang: "es" | "en"): Promise<string> => {
+      let body = markdown;
+      if (countWords(body) >= ARTICLE_MIN_WORDS) return body;
+
+      console.warn(`Content engine: ${lang} version is ${countWords(body)} words, extending.`);
+      const extra = await generateContentWithAi(
+        `${topicLine}
+
+The following ${lang === "es" ? "Spanish" : "English"} article was written but is too short. Add depth by APPENDING new H2 sections with new material — more specifics, more worked examples, more filing detail. Do NOT repeat or rewrite what already exists, and do not add an introduction or a conclusion.
+
+Return ONLY the new markdown sections to append (starting with an H2), no preamble and no code fences.
+
+CURRENT ARTICLE:
+${body}`,
+        { systemInstruction: brandRules, temperature: 0.25, maxOutputTokens: ARTICLE_MAX_OUTPUT_TOKENS },
+      );
+      body = `${body}\n\n${extra.trim()}`;
+      return body;
+    };
+
+    contentEs = await extendIfShort(contentEs, "es");
+    contentEn = await extendIfShort(contentEn, "en");
+
+    const esAudit = auditArticle(contentEs, { allowedInternalPaths, expectImageSlots: true });
+    const enAudit = auditArticle(contentEn, { allowedInternalPaths, expectImageSlots: true });
+    const auditViolations = [
+      ...esAudit.violations.map((v) => `es ${v}`),
+      ...enAudit.violations.map((v) => `en ${v}`),
+    ];
+    console.log(`Content engine: es ${esAudit.words} words, en ${enAudit.words} words, ${auditViolations.length} violation(s)`);
+
+    const parsed: Record<string, any> = {
+      titleEs: meta.titleEs,
+      titleEn: meta.titleEn,
+      slugEs: meta.slugEs,
+      slugEn: meta.slugEn,
+      metaDescEs: meta.metaDescEs,
+      metaDescEn: meta.metaDescEn,
+      keywords: Array.isArray(meta.keywords) ? meta.keywords : [],
+      imageSearch: meta.imageSearch,
+      contentEs,
+      contentEn,
+    };
     if (!parsed.contentEs || !parsed.contentEn) {
-      console.error("Content engine: AI response missing content blocks. Raw length:", aiText.length);
+      console.error("Content engine: a language version came back empty.");
       return;
     }
 
@@ -255,8 +377,6 @@ Generate the complete draft now.`;
     for (const photo of bodyImages) {
       if (photo) await recordUsedImage({ ...photo, key: imageKey(photo.url) }, targetKeyword, "content-engine");
     }
-    let contentEs = parsed.contentEs;
-    let contentEn = parsed.contentEn;
     bodyImages.forEach((img, i) => {
       if (!img) return;
       const slot = new RegExp(`!\\[([^\\]]*)\\]\\(IMG_SLOT_${i + 1}\\)`, "g");
@@ -296,9 +416,16 @@ Generate the complete draft now.`;
       // reviewer can check any claim instead of trusting the model.
       researchSources: research.sources.map((s) => ({ title: s.title, url: s.url, host: s.host })),
       researchQueries: research.queries,
+      // Quality gate result, stored so a reviewer sees the failures on the
+      // draft itself instead of having to re-read both language versions.
+      wordCountEs: esAudit.words,
+      wordCountEn: enAudit.words,
+      qualityIssues: auditViolations,
       author: "Guia Negocios Team",
       authorAvatar: "/images/team-avatar.webp",
-      readTime: 9,
+      // Derived, not hardcoded: a 4,000-word article claimed 9 minutes when
+      // this was a constant. 200 wpm is the usual long-form reading estimate.
+      readTime: Math.max(1, Math.round(esAudit.words / 200)),
       language: "es",
       status: "Draft",
       publishDate,
@@ -313,25 +440,11 @@ Generate the complete draft now.`;
   }
 });
 
-function parseDelimited(raw: string): Record<string, any> {
-  const out: Record<string, any> = {};
-  const keys = ["TITLE_ES", "TITLE_EN", "SLUG_ES", "SLUG_EN", "META_DESC", "META_DESC_ES", "META_DESC_EN", "KEYWORDS", "IMAGE_SEARCH", "CONTENT_ES", "CONTENT_EN"];
-  for (const key of keys) {
-    const re = new RegExp(`===${key}===\\s*([\\s\\S]*?)(?====\\w+===|$)`, "i");
-    const m = raw.match(re);
-    if (m && m[1]) {
-      // TITLE_ES -> titleEs, META_DESC -> metaDesc. The consumer below reads
-      // camelCase, so this conversion is the field-name contract of the engine.
-      const field = key.toLowerCase().replace(/_([a-z])/g, (_: string, c: string) => c.toUpperCase());
-      out[field] = m[1].trim();
-    }
-  }
-  if (out.keywords && typeof out.keywords === "string") {
-    out.keywords = (out.keywords as string).split(",").map((k: string) => k.trim()).filter(Boolean);
-  }
-  return out;
-}
-
+/**
+ * parseDelimited() lived here and recovered fields from ===KEY=== blocks. It was
+ * removed when metadata moved to a schema-enforced JSON call: a hand-written
+ * parser existed only to repair output we never constrained.
+ */
 function slugify(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }

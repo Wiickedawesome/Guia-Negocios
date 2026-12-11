@@ -1,0 +1,125 @@
+/**
+ * Article quality gate.
+ *
+ * This is the always-on half of the eval harness: every generated draft is
+ * measured before it is saved, and the measurements are stored on the draft so
+ * a reviewer sees what failed without re-reading the whole article.
+ *
+ * It exists because the previous generation path checked nothing. Measured
+ * 2026-12-11 across the 12 published posts: average 1,412 ES / 1,496 EN words
+ * and 8 of 12 Spanish bodies under 2,000 words — against a prompt that asked
+ * for 2,000-3,500. Nothing measured that gap, so nothing reported it.
+ */
+
+/** Word target for one language version. */
+export const WORD_MIN = 3500;
+export const WORD_MAX = 5000;
+
+/** Brand palette. Anything else with real chroma in CSS/HTML is a violation. */
+export const ALLOWED_HEX = ['#1B4E2B', '#F0C850', '#1A2E35', '#F2F7F4', '#1E2A2F', '#D92D3C'];
+
+/**
+ * The prompt allows "Tailwind neutral utilities (slate-*, white, black/10)", so
+ * greys, whites and blacks are legitimate. Only chroma is a violation — a hex
+ * whose channels differ is a colour someone had to pick, and the palette lock
+ * exists to stop exactly that. Flagging #FFFFFF made the gate cry wolf on real
+ * infographics, which is worse than not checking at all.
+ */
+function isNeutralHex(hex: string): boolean {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  // 40/255 ≈ 16% chroma. Measured separation on our own content: neutral
+  // slate/grey values reach 37 (#718096, the old Tailwind gray-500) while the
+  // forbidden accents are an order of magnitude away — #2563EB = 198,
+  // #7C3AED = 176. So this catches every real colour without flagging a border.
+  return max - min <= 40;
+}
+
+/** Internal paths an article may link to without an allowlist entry. */
+const ALWAYS_ALLOWED_PATHS = ['/es/contact/', '/en/contact/'];
+
+export interface ArticleAudit {
+  words: number;
+  meetsLength: boolean;
+  violations: string[];
+}
+
+/** Count words in markdown, ignoring HTML tags, code fences and table pipes. */
+export function countWords(markdown: string): number {
+  const text = String(markdown || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[#*_>`|~-]/g, ' ');
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+export interface ArticleAuditOptions {
+  /** Internal paths the prompt promised. Anything else would 404 on the site. */
+  allowedInternalPaths?: Iterable<string>;
+  /**
+   * Check for the two IMG_SLOT_N tokens. Only meaningful on a RAW draft — once
+   * the slots are filled with real URLs the count is legitimately zero, so
+   * auditing published content with this on would flag every finished article.
+   */
+  expectImageSlots?: boolean;
+}
+
+/**
+ * Measure one language version and list what is wrong with it.
+ */
+export function auditArticle(
+  markdown: string,
+  options: ArticleAuditOptions = {},
+): ArticleAudit {
+  const body = String(markdown || '');
+  const words = countWords(body);
+  const violations: string[] = [];
+
+  if (words < WORD_MIN) {
+    violations.push(`length: ${words} words, under the ${WORD_MIN} minimum`);
+  }
+  if (words > WORD_MAX * 1.4) {
+    violations.push(`length: ${words} words, far over the ${WORD_MAX} target`);
+  }
+
+  const allowed = new Set([...ALWAYS_ALLOWED_PATHS, ...(options.allowedInternalPaths ?? [])]);
+  const internalLinks = [...body.matchAll(/\]\((\/[^)\s]*)\)/g)].map((match) => match[1] ?? '');
+  for (const path of new Set(internalLinks)) {
+    const normalised = path === '/' ? path : `${path.replace(/\/$/, '')}/`;
+    if (!allowed.has(normalised)) {
+      violations.push(`internal link not in allowlist: ${path}`);
+    }
+  }
+
+  const hexes = new Set([...body.matchAll(/#[0-9A-Fa-f]{6}\b/g)].map((match) => match[0].toUpperCase()));
+  for (const hex of hexes) {
+    if (!ALLOWED_HEX.includes(hex) && !isNeutralHex(hex)) {
+      violations.push(`off-palette colour: ${hex}`);
+    }
+  }
+
+  // Service prices must never be published. Tennessee's own $300 filing fee and
+  // IRS credit amounts are legitimate; a price next to our own service name is not.
+  for (const match of body.matchAll(/\$\s?\d[\d,]*(?:\.\d{2})?(?:\s?\/\s?(?:mes|month|mo))?/gi)) {
+    const context = body.slice(Math.max(0, match.index - 90), match.index + 40).toLowerCase();
+    if (/\b(paquete|bundle|nuestro|nuestra|our (?:fee|price|package)|starting at|desde)\b/.test(context)) {
+      violations.push(`possible published price: ${match[0].trim()}`);
+    }
+  }
+
+  if (options.expectImageSlots) {
+    const imageSlots = (body.match(/\]\(IMG_SLOT_\d+\)/g) || []).length;
+    if (imageSlots !== 2) {
+      violations.push(`image slots: expected exactly 2, found ${imageSlots}`);
+    }
+  }
+
+  if (!/##\s+(Fuentes Oficiales|Official Sources)/i.test(body)) {
+    violations.push('missing the official-sources section');
+  }
+
+  return { words, meetsLength: words >= WORD_MIN, violations };
+}

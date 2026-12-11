@@ -1,5 +1,6 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { Type } from "@google/genai";
 
 export const scheduledLinkOutreach = onSchedule({
   schedule: "0 6 15 * *", // 15th of every month at 6:00 AM
@@ -84,8 +85,20 @@ export const scheduledLinkOutreach = onSchedule({
 
         let emailDraft;
         try {
+          // Schema-enforced: the previous version hoped the model would emit
+          // bare JSON and dropped the whole outreach row when it did not.
           const aiText = await generateContentWithAi(prompt, {
-            responseMimeType: "application/json"
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                subject: { type: Type.STRING },
+                body: { type: Type.STRING },
+              },
+              required: ["subject", "body"],
+              propertyOrdering: ["subject", "body"],
+            },
+            maxOutputTokens: 2048,
           });
           emailDraft = JSON.parse(aiText);
         } catch (e) {

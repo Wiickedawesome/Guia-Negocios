@@ -85,3 +85,32 @@
 * **Not grounded, on purpose:** `landing-pages/builder.astro` is a per-block chat where most prompts are edits ("hazlo más corto"); every request would cost a paid search for a query that is not searchable. `reports.astro`, the site-wide audit summary and the SEO synthesizer summarize **measured internal data** and explicitly forbid external benchmarks, so web sources would work against them.
 * **Repair:** the published data was corrected with `scripts/dedupe-stock-photos.mjs` (backed up, dry-run first). ⚠️ Its first version substituted the photo **id** instead of the whole URL and produced 404s (`images.unsplash.com/8962452`); `scripts/repair-mangled-photos.mjs` rebuilt the affected fields from the backup. Lesson: a de-duplication script must replace the **entire URL token**, and a post-write check must verify every URL resolves — not just that the duplicate is gone.
 * **Verified:** 12 posts → 12 distinct featured images, 0 body-image repeats across posts, all 25 distinct image URLs HTTP 200. The 7 remaining "×2" body hits are bilingual twins — the same photo in one article's ES and EN bodies, which is correct.
+
+### ADR 006 — Prompt architecture: separation, schemas, and a measured length floor
+* **Date:** 2026-12-11
+* **Status:** Implemented (functions deployed; gate covered by `npm test`)
+* **Context:** The owner suspected the model integration itself was the weak point. An audit of every AI call site found five structural gaps, and the "2,000–3,500 words" instruction turned out to be one of them.
+  * **Nothing measured output.** `generateContentWithAi` returned `response.text` without reading `finishReason`, and the content engine checked no length at all. Measured across the 12 published posts: **average 1,412 ES / 1,496 EN words, 8 of 12 Spanish bodies under 2,000, the shortest 414** — against a prompt asking for 2,000–3,500.
+  * **Both languages shared one response** as `===CONTENT_ES===` / `===CONTENT_EN===` delimiter blocks, so each got half the budget and one bad delimiter lost the pair. Four hand-written parsers existed only to repair output we never constrained.
+  * **No `systemInstruction`** on any generator (the plumbing existed and only the SEO helper used it); stable brand rules were mixed into the user turn.
+  * **No `responseSchema`** anywhere, so every JSON generator ran `JSON.parse` on free text and dropped the whole run when it failed.
+  * **No temperature**, so every generator silently ran at the model default — the same prompt could quote a different figure on a re-run.
+* **Measured first, then decided.** The model was probed directly against Vertex:
+  | probe | result |
+  |---|---|
+  | `maxOutputTokens` 8192 / 32768 / 65536 | all HTTP 200, accepted |
+  | **no ceiling at all** | **23,744 output tokens, 12,531 words, `finishReason: STOP`** |
+  | same, second run | 22,065 tokens, 11,736 words, STOP |
+  So **there is no API truncation limit** — length was never an infrastructure ceiling. The short articles were self-inflicted by our own word target, and the engine could not even reach that.
+* **Decision:**
+  1. **`finishReason` is now a hard error.** `AiGenerationIncompleteError` is thrown for `MAX_TOKENS` / `RECITATION` / `SAFETY` / `BLOCKLIST` / `PROHIBITED_CONTENT`, and it is *not* retried on the next model — a partial answer must never be saved as a finished article.
+  2. **One call per language, each with its own full budget** (`maxOutputTokens: 24576`). Metadata is a separate schema-enforced JSON call, so the article calls return plain markdown. Spanish is written first and its `##` headings are handed to the English call as a structural outline, which keeps parity without literally translating.
+  3. **Stable rules live in `systemInstruction`; only the task is in the user turn.** That is the separation worth having — instructions buried in user content get weaker adherence.
+  4. **Schemas** on the metadata, data-journalism and outreach calls. `parseDelimited` was deleted.
+  5. **`temperature` defaults to 0.2** (overridable) so factual output is reproducible.
+  6. **`WORD_MIN = 3500`**, and a short version is extended once by asking for *additional* H2 sections, then re-measured.
+  7. **`src/contentQuality.ts`** audits every draft before it is saved and stores `wordCountEs/En` and `qualityIssues` on the document. `npm test` (node:test, no new dependency) covers the gate with regression cases taken from defects we actually shipped: a 414-word stub, blue `#2563EB`, an invented internal link, a service price.
+* **The gate must not cry wolf.** First version flagged `#FFFFFF` and the old Tailwind greys, which made it useless on real infographics. Neutrals are now allowed by measured chroma spread: slate/grey reaches 37, while the forbidden accents are 176 (`#7C3AED`) and 198 (`#2563EB`), so the threshold is 40. The image-slot check is opt-in (`expectImageSlots`) because a finished article legitimately has zero slots.
+* **Baseline, not retro-edited:** running the gate over the 12 published posts reports **108 issues** — mostly the length floor, plus real off-palette blues/violets/reds. Existing articles are left as they are; the gate governs what we generate from now on.
+* **Not done, deliberately:** no fine-tune. Every failure here was a missing fact or a missing constraint, and a LoRA learns form, not facts — it cannot learn a filing fee or an IRS rule that changed after training, and 12 posts is nowhere near a training set. Retrieval + schema + measurement is the correct layer. Few-shot examples are still absent and would be the next cheap win.
+* **Verified:** `functions npm test` 11/11, `astro build` 64 pages, `tsc --noEmit` clean.

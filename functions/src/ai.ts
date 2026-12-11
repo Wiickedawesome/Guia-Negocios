@@ -23,7 +23,42 @@ export interface AiGenerateOptions {
   temperature?: number;
   responseMimeType?: string;
   systemInstruction?: string;
+  /** OpenAPI-subset schema; requires responseMimeType 'application/json'. */
+  responseSchema?: Record<string, unknown>;
+  /**
+   * Output ceiling in tokens. Measured 2026-12-11 on gemini-3.7-flash: the
+   * model accepts 8192 / 32768 / 65536 and, with no ceiling at all, produced
+   * 22,065 tokens (11,736 words) finishing with STOP — so nothing here is
+   * truncation-limited by the API. A low ceiling is therefore always our bug.
+   */
+  maxOutputTokens?: number;
+  /** Makes output reproducible for the same prompt + params. */
+  seed?: number;
 }
+
+/**
+ * A long, structured article once came back cut off mid-sentence and the engine
+ * saved it as a Draft, because the old code returned `response.text` without
+ * ever reading `finishReason`. Anything other than a clean stop is now an
+ * error, so a partial generation can never be mistaken for a finished one.
+ */
+export class AiGenerationIncompleteError extends Error {
+  constructor(public readonly finishReason: string, public readonly chars: number) {
+    super(`AI generation stopped early (finishReason: ${finishReason}) after ${chars} characters.`);
+    this.name = 'AiGenerationIncompleteError';
+  }
+}
+
+/** Reasons that mean "the model was cut off", as opposed to refusing. */
+const INCOMPLETE_FINISH_REASONS = new Set(['MAX_TOKENS', 'RECITATION', 'SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT']);
+
+/**
+ * Factual copy should be reproducible. Callers used to omit temperature, so
+ * every generator silently ran at the model default — the same prompt could
+ * quote a different figure on a re-run. 0.2 is low enough to be stable and
+ * still natural for prose; callers may override it for genuinely creative work.
+ */
+const DEFAULT_TEMPERATURE = 0.2;
 
 /**
  * Universal server-side AI content generator.
@@ -46,9 +81,12 @@ export async function generateContentWithAi(
   for (const m of modelsToTry) {
     try {
       const config: any = {};
-      if (options.temperature !== undefined) config.temperature = options.temperature;
+      config.temperature = options.temperature ?? DEFAULT_TEMPERATURE;
       if (options.responseMimeType) config.responseMimeType = options.responseMimeType;
       if (options.systemInstruction) config.systemInstruction = options.systemInstruction;
+      if (options.responseSchema) config.responseSchema = options.responseSchema;
+      if (options.maxOutputTokens !== undefined) config.maxOutputTokens = options.maxOutputTokens;
+      if (options.seed !== undefined) config.seed = options.seed;
 
       const response = await vertexGenAI.models.generateContent({
         model: m,
@@ -58,9 +96,22 @@ export async function generateContentWithAi(
 
       const text = response.text;
       if (text) {
+        const candidate = response.candidates?.[0];
+        const finishReason = String(candidate?.finishReason ?? 'STOP');
+        if (INCOMPLETE_FINISH_REASONS.has(finishReason)) {
+          throw new AiGenerationIncompleteError(finishReason, text.length);
+        }
+        const outTokens = response.usageMetadata?.candidatesTokenCount;
+        if (outTokens !== undefined) {
+          console.log(`[ai] ${m} ok: ${outTokens} output tokens, ${text.length} chars`);
+        }
         return text;
       }
     } catch (err: any) {
+      // A partial generation is a real failure, not a model-routing problem:
+      // do not retry it on the next model, which would just produce a second
+      // partial answer and hide the cause.
+      if (err instanceof AiGenerationIncompleteError) throw err;
       console.warn(`Vertex AI attempt with model ${m} failed:`, err?.message || err);
       lastError = err;
     }
@@ -79,7 +130,7 @@ export async function generateContentWithAi(
       for (const m of modelsToTry) {
         try {
           const genConfig: any = {};
-          if (options.temperature !== undefined) genConfig.temperature = options.temperature;
+          genConfig.temperature = options.temperature ?? DEFAULT_TEMPERATURE;
           if (options.responseMimeType) genConfig.responseMimeType = options.responseMimeType;
 
           const model = fallbackGenAI.getGenerativeModel({

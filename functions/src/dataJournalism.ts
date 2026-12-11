@@ -1,6 +1,7 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getApp } from "firebase-admin/app";
+import { Type } from "@google/genai";
 import { HttpsError } from "firebase-functions/v2/https";
 // @ts-ignore
 import fetch from "node-fetch";
@@ -86,7 +87,32 @@ export const scheduledDataJournalism = onSchedule({
     `;
 
     const aiText = await generateContentWithAi(prompt, {
-      responseMimeType: "application/json"
+      responseMimeType: "application/json",
+      // Without a schema the model was free to return ```json fences or prose
+      // around the object, and the catch below then discarded the whole run.
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          titleEs: { type: Type.STRING },
+          titleEn: { type: Type.STRING },
+          slugEs: { type: Type.STRING },
+          slugEn: { type: Type.STRING },
+          metaDescriptionEs: { type: Type.STRING },
+          metaDescriptionEn: { type: Type.STRING },
+          imageSearchTerm: { type: Type.STRING },
+          contentEs: { type: Type.STRING },
+          contentEn: { type: Type.STRING },
+        },
+        required: [
+          "titleEs", "titleEn", "slugEs", "slugEn",
+          "metaDescriptionEs", "metaDescriptionEn", "imageSearchTerm", "contentEs", "contentEn",
+        ],
+        propertyOrdering: [
+          "titleEs", "titleEn", "slugEs", "slugEn",
+          "metaDescriptionEs", "metaDescriptionEn", "imageSearchTerm", "contentEs", "contentEn",
+        ],
+      },
+      maxOutputTokens: 24576,
     });
     let draftedPost;
     try {

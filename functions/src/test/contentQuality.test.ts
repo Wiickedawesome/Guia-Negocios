@@ -1,0 +1,106 @@
+/**
+ * Prompt-quality gate tests for src/contentQuality.ts.
+ *
+ * These are the assertions that would have caught defects we found by reading
+ * published output instead: a 414-word article passing as finished, blue hex
+ * codes from a stale palette token, invented internal links, a service price.
+ *
+ * Run: npm test   (node --test, no extra dependency)
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+// Compiled to lib/test/, so the module under test is one level up.
+import { auditArticle, countWords, WORD_MIN } from '../contentQuality.js';
+
+/** A body that passes every check, so failures below are the thing under test. */
+function validArticle(words = WORD_MIN + 200): string {
+  const filler = 'El registro se realiza ante la Secretaria de Estado de Tennessee.';
+  // Trim before splitting: an untrimmed sentence yields a trailing empty entry
+  // and silently under-counts, which made the fixture itself fall short.
+  const perRepeat = filler.trim().split(/\s+/).length;
+  const repeats = Math.ceil(words / perRepeat);
+  return [
+    '# Título',
+    '## Respuesta directa',
+    'Una LLC se forma presentando los Artículos de Organización.',
+    filler.repeat(repeats).replace(/\./g, '. '),
+    '![descripción](IMG_SLOT_1)',
+    '![descripción](IMG_SLOT_2)',
+    '## Fuentes Oficiales y Recursos Consultados',
+    '- [IRS](https://www.irs.gov)',
+    '[Contacto](/es/contact/)',
+  ].join('\n\n');
+}
+
+test('countWords ignores HTML tags, code fences and markdown punctuation', () => {
+  const words = countWords('## Title\n\n**bold** <div class="x">card</div>\n\n```\ncode here\n```');
+  assert.equal(words, 3, 'title, bold, card — nothing from the tag attributes or the fence');
+});
+
+test('a well-formed article produces no violations', () => {
+  const audit = auditArticle(validArticle(), { expectImageSlots: true });
+  assert.deepEqual(audit.violations, []);
+  assert.equal(audit.meetsLength, true);
+});
+
+test('REGRESSION: a 414-word stub fails the length floor', () => {
+  // This is the measured size of the shortest published post.
+  const audit = auditArticle(validArticle(414), { expectImageSlots: true });
+  assert.equal(audit.meetsLength, false);
+  assert.ok(audit.violations.some((v) => v.startsWith('length:')), 'must report the shortfall');
+});
+
+test('REGRESSION: off-palette colours are rejected', () => {
+  // BRAND_DESIGN_TOKENS once defined blue as an approved accent and the model copied it.
+  const audit = auditArticle(`${validArticle()}\n<div style="color:#2563EB">x</div>`, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('#2563EB')));
+});
+
+test('palette-locked colours pass', () => {
+  const audit = auditArticle(`${validArticle()}\n<div style="color:#1B4E2B">x</div>`, { expectImageSlots: true });
+  assert.deepEqual(audit.violations, []);
+});
+
+test('REGRESSION: an invented internal link is rejected', () => {
+  const audit = auditArticle(`${validArticle()}\n[Guía](/es/blog/invented-slug/)`, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('not in allowlist')));
+});
+
+test('a link that IS in the allowlist passes', () => {
+  const audit = auditArticle(`${validArticle()}\n[Guía](/es/blog/real-slug/)`, { expectImageSlots: true, allowedInternalPaths: ['/es/blog/real-slug/'] });
+  assert.deepEqual(audit.violations, []);
+});
+
+test('REGRESSION: a service price is flagged but a state fee is not', () => {
+  const priced = auditArticle(`${validArticle()}\nNuestro paquete cuesta $1,499.`, { expectImageSlots: true });
+  assert.ok(priced.violations.some((v) => v.startsWith('possible published price')));
+
+  const stateFee = auditArticle(
+    `${validArticle()}\nLa tarifa del estado de Tennessee es $300 y el IRS no la cobra.`,
+    { expectImageSlots: true },
+  );
+  assert.deepEqual(stateFee.violations, []);
+});
+
+test('neutral greys and whites are not palette violations', () => {
+  // Real infographics use slate borders and white cards; flagging those made
+  // the gate unusable on actual articles.
+  const audit = auditArticle(
+    `${validArticle()}\n<div style="background:#FFFFFF;border:1px solid #CBD5E1"></div>`,
+    { expectImageSlots: true },
+  );
+  assert.deepEqual(audit.violations, []);
+});
+
+test('REGRESSION: a missing official-sources section is reported', () => {
+  const body = validArticle().replace('## Fuentes Oficiales y Recursos Consultados', '## Otra sección');
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('official-sources')));
+});
+
+test('image slot count must be exactly two', () => {
+  const oneSlot = validArticle().replace('![descripción](IMG_SLOT_2)', '');
+  const audit = auditArticle(oneSlot, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.startsWith('image slots')));
+});
