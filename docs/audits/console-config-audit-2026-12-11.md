@@ -1,8 +1,34 @@
 # Console Configuration Audit — 2026-12-11
 
-Read-only audit of the Google Cloud / Firebase / DNS configuration for `guianegocios-prod`
+Audit of the Google Cloud / Firebase / DNS configuration for `guianegocios-prod`
 and `guianegocios.net`. Everything below was measured with `dig`, `gcloud`, the Firebase CLI
-token, the Firestore Admin SDK, or `curl`. Items marked **ACTION** are not yet done.
+token, the Firestore Admin SDK, `curl`, or the signed-in Cloud console. Items marked
+**ACTION** are not yet done.
+
+## 0. Billing & alerting — COMPLETE 2026-12-11
+
+| Setting | Value |
+| :--- | :--- |
+| Plan | **Blaze** (pay as you go), billing account `01F9BA-A59866-0F6B15` enabled |
+| Budget | `Firebase Project guianegocios-prod` — **$20.00/month**, alerts only (no spend cap) |
+| Alert thresholds | **50% ($10)**, **90% ($18)**, **100% ($20)** |
+| Alert recipients | billing admins and users **and** project owners (both enabled 2026-12-11) |
+| Scope | single project, credits applied (tracks cost minus savings) |
+| Spend (Dec 1–11) | **$0.21** total, $0.12 savings, forecast **$0.99** |
+
+### Essential Contacts
+
+The billing account had no contacts and the console showed
+*"Action required: Update your Essential Contacts"*. Fixed in the console:
+
+- **Billing account scope** — added `info@guianegocios.net`, category **All**. Banner cleared
+  and the save was confirmed by the console.
+- **Organization scope** — already had `info@guianegocios.net` for **All**, inherited by every
+  project. Confirmed on the project's Essential Contacts page as an inherited `All` row.
+
+So critical security/billing/technical notifications now reach a monitored inbox at both
+levels. Individual categories show "None" as their own entry because the inherited `All`
+contact already covers them.
 
 ## 1. Data safety — COMPLETE
 
@@ -55,6 +81,9 @@ unexposed**: 0 occurrences in `src/`, `public/`, `scripts/` and `dist/`, and 0 c
 anywhere in git history. The application calls Vertex AI (`aiplatform.googleapis.com`),
 never the Developer API. `generativelanguage.googleapis.com` stays enabled for the admin
 editor's bring-your-own-key path.
+
+Confirmed in the console 2026-12-11: the API Keys list contains **exactly one** entry,
+`Browser key (auto created by Firebase)` / 25 APIs.
 
 ### Browser key `72aeff50-…` — referrer restriction REJECTED by Google
 
@@ -127,10 +156,8 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
    secret parameters and Secret Manager shows no secrets. Anyone with Cloud Run viewer on the
    project can read the Gmail app password. Fixing it means rotating the app password and
    reconfiguring the extension.
-4. **No billing budget alert verified** — the Cloud Billing Budget API is disabled on the quota
-   project, so it could not be read. Check Billing → Budgets & alerts in the console.
-5. **Privacy / Terms pages** still return 404 in every locale.
-6. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
-7. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
-8. **Optional DMARC follow-up:** send one message from `info@guianegocios.net` to a Gmail address
+4. **Privacy / Terms pages** still return 404 in every locale.
+5. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
+6. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
+7. **Optional DMARC follow-up:** send one message from `info@guianegocios.net` to a Gmail address
    and confirm the received headers carry `spf=pass`, `dkim=pass` and `dmarc=pass`.
