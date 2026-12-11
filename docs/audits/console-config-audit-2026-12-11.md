@@ -49,7 +49,7 @@ contact already covers them.
 | SPF | `v=spf1 include:_spf.google.com ~all` | ok |
 | DKIM | `google._domainkey` 2048-bit RSA | ok |
 | **DMARC** | `v=DMARC1; p=quarantine; rua=mailto:info@guianegocios.net; fo=1` — published 2026-12-11 | **ok** |
-| CAA | missing | optional (see §6) |
+| CAA | `0 issue "pki.goog"` | ok — added 2026-12-11 (§6.2) |
 | TLS | Google Trust Services `WR3`, valid to 2027-01-28 | ok |
 
 Outbound mail from the site goes through `smtps://smtp.gmail.com` as `info@guianegocios.net`
@@ -172,9 +172,15 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
 
 1. ~~**Browser key referrer restriction**~~ — **resolved**: replaced by `0795c545-…` with
    `allowedReferrers`, old key deleted (§3).
-2. **CAA (optional)** — Firebase certificates are issued by Google Trust Services, so the record
-   would be `0 issue "pki.goog"`. Do not add a CAA record without this value: a wrong CAA blocks
-   certificate renewal and takes the site down over HTTPS.
+2. ~~**CAA (optional)**~~ — **added 2026-12-11** in the Namecheap Advanced DNS panel:
+   `CAA @ 0 issue "pki.goog"`, TTL Automatic. Verified with `dig` against both the authoritative
+   server (`dns1.registrar-servers.com`) and `8.8.8.8` → `0 issue "pki.goog"`. Re-checked after the
+   write that MX (`1 smtp.google.com.`), SPF, DKIM, DMARC and the two `@` TXT records were all
+   still intact. Only `issue` is published, so Google Trust Services — the current certificate
+   issuer — remains authorised and no other CA can issue for the domain.
+   ⚠️ Do **not** add a bare `0 issue "pki.goog"` without the quotes, and do not add a second
+   `issue` value for a CA we do not actually use: a wrong CAA blocks certificate renewal and
+   takes the site down over HTTPS.
 3. ~~**Extension SMTP credential is a plaintext Cloud Run env var**~~ — **resolved**. Extension
    upgraded 0.2.10 → 0.2.11, Gmail app password rotated, and the password now lives only in
    Secret Manager. Measured evidence:
@@ -211,6 +217,18 @@ The preview-channel domain returns 404 and can be pruned from the authorized-dom
      contains only a secret *reference*, not a secret, so recreating it is safe.
 4. **Privacy / Terms pages** still return 404 in every locale.
 5. **Brave Search API key** is absent from `settings/admin`, so `backlink-prospects` stays empty.
-6. **Pexels key** is live and present in public git history; Pexels exposes no rotation API.
+6. **Pexels key — re-measured 2026-12-11, NOT rotated.** `settings/admin.pexelsKey` is
+   **byte-identical** to the `DEFAULT_PEXELS_KEY` that was removed from the tree in `e22f729`
+   (same SHA-256) and therefore still readable in public git history. Verified live: the key
+   still authenticates, `GET /v1/search` → **HTTP 200**, `X-Ratelimit-Remaining: 24997`/25000.
+   Pexels publishes **no key-management or revocation endpoint** — the documentation offers only
+   *request an API key* (`pexels.com/api`) and `api@pexels.com` for quota/abuse matters. So this
+   cannot be fixed from code or from our side:
+   - **Owner action:** request a fresh key at `pexels.com/api`, paste it into
+     **Admin → Settings → Pexels**, and optionally email `api@pexels.com` to have the old key
+     invalidated.
+   - **Impact while it stays:** search-quota theft only (25,000 calls/month). The key is
+     read-only, its only consumer is the admin blog editor's image search, and it never reaches
+     `dist/` or any public page.
 7. **Optional DMARC follow-up:** send one message from `info@guianegocios.net` to a Gmail address
    and confirm the received headers carry `spf=pass`, `dkim=pass` and `dmarc=pass`.
