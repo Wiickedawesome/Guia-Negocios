@@ -8,7 +8,7 @@ const firebaseConfig = {
   projectId: "guianegocios-prod",
   appId: "1:437513389633:web:0092afd8a8ad1bd27de8c0",
   storageBucket: "guianegocios-prod.firebasestorage.app",
-  apiKey: "AIzaSyBXDGFQACWzLwr1yBRKBloEUDfenfsg7dY",
+  apiKey: "AIzaSyCmNW08ulOgPkjv6_0lLf0BTSMG6rnPBXQ",
   authDomain: "guianegocios-prod.firebaseapp.com",
   messagingSenderId: "437513389633",
   measurementId: "G-4E8GG9X33H",
