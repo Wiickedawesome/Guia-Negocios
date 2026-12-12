@@ -109,7 +109,7 @@ const t = useTranslations('es');
   <script>
     import { db } from '../../../lib/firebase';
     import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
-    import { markdownToHtml, processHtmlForBlog, formatDate, optimizeImageUrl } from '../../../utils/blog';
+    import { markdownToHtml, processHtmlForBlog, formatDate, optimizeImageUrl, estimateReadTime } from '../../../utils/blog';
     import { DEFAULT_COVER_IMAGE } from '../../../utils/image-fallbacks';
 
     const FALLBACK_RELATED_POSTS_ES = [
@@ -189,7 +189,7 @@ const t = useTranslations('es');
         const author = postData.author || 'Guia Negocios Team';
         const authorAvatar = postData.authorAvatar || '/images/team-avatar.webp';
         const dateStr = postData.publishDate || (postData.createdAt ? postData.createdAt.split('T')[0] : '2026-08-10');
-        const readTime = postData.readTime || 7;
+        const readTime = estimateReadTime(rawContent);
         const featuredImage = postData.featuredImage || DEFAULT_COVER_IMAGE;
         const tags = postData.keywords || postData.tags || ['Negocios'];
         const finalSlug = postData.slugEs || postData.slug || slug;

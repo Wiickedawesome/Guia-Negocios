@@ -100,8 +100,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
           <button type="button" class="copilot-quick-chip whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-brand-primary hover:text-white border border-slate-200 text-slate-700 transition-all font-medium shadow-2xs" data-prompt="Revisa exhaustivamente este artículo, amplía su profundidad técnica, agrega mejores consejos prácticos, estadísticas oficiales y optimiza la estructura para SEO y motores de IA (AEO/GEO).">
             🚀 Deep SEO & AEO Rewrite
           </button>
-          <button type="button" class="copilot-quick-chip whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-brand-primary hover:text-white border border-slate-200 text-slate-700 transition-all font-medium shadow-2xs" data-prompt="Diseña e inserta un componente infográfico visual interactivo en HTML/CSS responsivo que resuma de forma gráfica los puntos clave o el proceso paso a paso de este artículo.">
-            📊 Insert Infographic
+          <button type="button" class="copilot-quick-chip whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-brand-primary hover:text-white border border-slate-200 text-slate-700 transition-all font-medium shadow-2xs" data-prompt="Inserta una tabla markdown (o una lista numerada con pasos en negrita) que resuma de forma gráfica los puntos clave o el proceso paso a paso de este artículo. Solo markdown: nada de HTML, nada de SVG, nada de ASCII.">
+            📊 Add Summary Table
           </button>
           <button type="button" class="copilot-quick-chip whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-brand-primary hover:text-white border border-slate-200 text-slate-700 transition-all font-medium shadow-2xs" data-prompt="Evalúa qué aspectos clave faltan en este artículo y explora 5 ideas o ángulos nuevos de alto valor que podamos integrar para enriquecerlo.">
             💡 Brainstorm Angles
@@ -120,7 +120,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
             <div class="bg-white p-3.5 rounded-2xl rounded-tl-none border border-slate-200 shadow-xs text-sm text-slate-700 space-y-1.5 max-w-xl">
               <p class="font-medium text-slate-900">AI Editorial Co-Author</p>
               <p class="text-xs text-slate-600 leading-relaxed">
-                I evaluate your entire blog post, craft strategic enhancements, brainstorm new angles, insert infographics, and apply clean edits directly to your article.
+                I evaluate your entire blog post, craft strategic enhancements, brainstorm new angles, restructure it with markdown tables and step lists, and apply clean edits directly to your article.
               </p>
             </div>
           </div>
@@ -724,7 +724,7 @@ ${getBrandVoicePrompt()}
 CORE AUTONOMOUS EDITORIAL ROLE:
 You do NOT just passively echo or paste what the user said. You act as an expert, highly intelligent co-author who:
 1. Deeply evaluates the ENTIRE blog post, its clarity, SEO keyword depth, structural flow, AEO direct-answer definitions, and practical business value.
-2. Identifies where changes belong, expands technical depth (IRS regulations, SBA programs, ITIN nuances, Dun & Bradstreet Net-30 scoring), embeds interactive visual infographics, and constructs publication-grade Markdown.
+2. Identifies where changes belong, expands technical depth (IRS regulations, SBA programs, ITIN nuances, Dun & Bradstreet Net-30 scoring), improves the reading structure with markdown tables and bold-lead step lists, and constructs publication-grade Markdown.
 3. Decides the best editorial action (e.g. rewrite & enhance the full document, insert a new dedicated section, replace a highlighted excerpt, or brainstorm new angles).
 4. Explores creative, high-value ideas that elevate the article above generic advice and make it the definitive authority on the web.
 

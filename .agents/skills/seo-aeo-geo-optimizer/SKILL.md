@@ -91,4 +91,4 @@ Generative engines evaluate authority based on co-occurrence with verified entit
 - [ ] URL slug is short, lowercase, hyphen-separated, and keyword-rich.
 - [ ] At least 2 internal links to Guia Negocios service pages (`/es/services/...` or `/es/contact`).
 - [ ] At least 3 verified outbound citations to `.gov` or `.edu` authoritative domains.
-- [ ] 2 to 3 responsive visual graphics/infographics embedded flush to left column 0.
+- [ ] 1 to 2 markdown visuals (comparison/data table, bold-lead step list or definition list). No HTML, no SVG, no ASCII art, no code fences.

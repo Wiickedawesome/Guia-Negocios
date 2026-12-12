@@ -52,12 +52,12 @@ test('REGRESSION: a 414-word stub fails the length floor', () => {
 
 test('REGRESSION: off-palette colours are rejected', () => {
   // BRAND_DESIGN_TOKENS once defined blue as an approved accent and the model copied it.
-  const audit = auditArticle(`${validArticle()}\n<div style="color:#2563EB">x</div>`, { expectImageSlots: true });
+  const audit = auditArticle(`${validArticle()}\nEl color de marca es #2563EB.`, { expectImageSlots: true });
   assert.ok(audit.violations.some((v) => v.includes('#2563EB')));
 });
 
 test('palette-locked colours pass', () => {
-  const audit = auditArticle(`${validArticle()}\n<div style="color:#1B4E2B">x</div>`, { expectImageSlots: true });
+  const audit = auditArticle(`${validArticle()}\nEl color de marca es #1B4E2B.`, { expectImageSlots: true });
   assert.deepEqual(audit.violations, []);
 });
 
@@ -94,10 +94,10 @@ test('REGRESSION: a third-party bank fee is not one of our prices', () => {
 });
 
 test('neutral greys and whites are not palette violations', () => {
-  // Real infographics use slate borders and white cards; flagging those made
-  // the gate unusable on actual articles.
+  // Greys, whites and blacks are legitimate; only real chroma is a violation.
+  // Flagging neutrals made the gate unusable on actual articles.
   const audit = auditArticle(
-    `${validArticle()}\n<div style="background:#FFFFFF;border:1px solid #CBD5E1"></div>`,
+    `${validArticle()}\nEl borde es #CBD5E1 y el fondo #FFFFFF.`,
     { expectImageSlots: true },
   );
   assert.deepEqual(audit.violations, []);
@@ -160,4 +160,20 @@ test('image slot count must be exactly two', () => {
   const oneSlot = validArticle().replace('![descripción](IMG_SLOT_2)', '');
   const audit = auditArticle(oneSlot, { expectImageSlots: true });
   assert.ok(audit.violations.some((v) => v.startsWith('image slots')));
+});
+
+// The 119 blocks that had to be rewritten by hand out of all 12 published posts
+// were exactly this shape: a Tailwind card, pill badge or inline SVG written
+// straight into markdown. Prose containing "<p" is not a block, so the rule
+// anchors at the start of a line and requires a real tag.
+test('REGRESSION: a raw HTML card in the body is flagged', () => {
+  const body = `${validArticle()}\n<div class="my-8 p-6 bg-white border rounded-2xl shadow-sm">x</div>`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('raw HTML block')));
+});
+
+test('a sentence that merely starts with a less-than sign is not flagged', () => {
+  const body = `${validArticle()}\n<por ejemplo, el plazo es de 60 días.`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(!audit.violations.some((v) => v.includes('raw HTML block')));
 });

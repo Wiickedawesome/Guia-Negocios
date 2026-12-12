@@ -201,7 +201,7 @@ VOICE & BRAND:
 - Warm but authoritative bilingual advisor. Address readers as "usted" in Spanish. No emojis anywhere.
 - Bilingual parity: ES and EN versions must be equal in depth — native writing, not translation flavor.
 - Trust signals: real dollar amounts, IRS/SBA form numbers, filing timelines, official citations. Zero invented statistics.
-- COLOUR PALETTE LOCK: any HTML/CSS you write may only use #1B4E2B, #F0C850, #1A2E35, #F2F7F4, #1E2A2F, #D92D3C plus Tailwind neutral utilities (slate-*, white, black/10). Blues (#2563EB, #3B82F6), violets (#7C3AED) and every other hex are forbidden.
+- COLOUR PALETTE LOCK: the article body is markdown and contains no HTML or CSS, so no hex codes and no Tailwind colour classes appear in it at all. If a sentence must name a colour, the only permitted values are #1B4E2B, #F0C850, #1A2E35, #F2F7F4, #1E2A2F and #D92D3C. Blues (#2563EB, #3B82F6), violets (#7C3AED) and every other hex are forbidden.
 - INTERNAL LINKS: the ONLY internal URLs you may write are the ones listed under "Internal Linking Requirements" below, plus /es/contact/ and /en/contact/. Never invent, translate or shorten a path — anything else returns a 404 on the live site.
 - Nationwide scope with Knoxville roots; closing CTA mentions both.
 - Never claim to be a law firm or CPA; say "we guide you and connect you with licensed professionals" for legal/tax filing topics.
@@ -213,7 +213,7 @@ ARTICLE SPECIFICATION:
 - AEO: immediately under each H2, a 1-2 sentence direct-answer definition (optimized for Google AI Overviews / Perplexity / ChatGPT).
 - Structure: hook intro (2-3 short paragraphs, bold keywords, then '---'), numbered key-point breakdowns with bold leads, markdown comparison table, a worked examples section, an errors-to-avoid section (with real penalties), closing CTA to /es/contact/ and /en/contact/, and the official-sources section ${sourcesRule}
 - Embed exactly 2 image placeholders using these EXACT tokens, with your own alt text written in the article's language: ![descripción breve](IMG_SLOT_1) and ![descripción breve](IMG_SLOT_2)
-- Embed 2-3 custom HTML/CSS infographic components (metric grids, bar charts, checklists, timelines). All HTML flush to column 0. Vary light theme (white card, slate border) and dark theme (#1A2E35 card, #F0C850 gold accents). Vary placement naturally — never adjacent to an image, and leave at least one prose-only H2 section between two visual sections.${researchSection}${relatedLinksText}`;
+- MARKDOWN ONLY: write no HTML of any kind (no <div>, <table>, <svg>, style="", class="", no Tailwind utilities), no ASCII or box-character diagrams, and no code fences. Visual variety comes from markdown forms only: comparison tables, data tables, bold-lead step lists, definition lists, and at most one blockquote callout. One visual element per H2 section at most, and never two consecutive H2 sections that each carry a table.${researchSection}${relatedLinksText}`;
 
     const topicLine = `Topic (real Search Console opportunity, position ${Math.round(targetKeywordRow.position ?? 0)}, ${targetKeywordRow.impressions ?? 0} monthly impressions): "${targetKeyword}"`;
 
@@ -311,7 +311,7 @@ The following ${lang === "es" ? "Spanish" : "English"} article was written but i
 Hard rules:
 - Output ONLY the new markdown sections (starting with an H2). No preamble, no closing line.
 - Do NOT write external URLs. Do not invent links of any kind.
-- Do NOT draw ASCII diagrams with box characters. If a diagram is needed, use an HTML/CSS component with the brand palette instead.
+- Do NOT draw ASCII diagrams with box characters, do NOT write HTML, and do NOT use code fences. Carry the detail in prose, a markdown table, or a bold-lead list instead.
 - Do not add a sources/references section — the article already has one.
 
 CURRENT ARTICLE:

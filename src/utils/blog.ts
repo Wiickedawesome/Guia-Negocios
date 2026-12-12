@@ -1502,7 +1502,7 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
           content: lang === 'en' ? (data.contentEn || data.content) : (data.contentEs || data.content),
           featuredImage: data.featuredImage || fallbackImg,
           authorAvatar: data.authorAvatar || '/images/team-avatar.webp',
-          readTime: data.readTime || 7,
+          readTime: estimateReadTime(lang === 'en' ? (data.contentEn || data.content) : (data.contentEs || data.content)),
         };
 
         posts.push(post);
@@ -1510,7 +1510,12 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
     });
     
     if (posts.length > 0) {
-      posts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      // Newest first. Five of the published posts share a publish date, so the
+      // tie-break has to be deterministic too — otherwise the order of the
+      // same-day cards is whatever Firestore happened to return that build.
+      posts.sort((a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() || a.slug.localeCompare(b.slug)
+      );
       cachedPosts[lang] = { posts, timestamp: now };
       return posts;
     }
@@ -1541,9 +1546,11 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
       content: p.content || '',
       featuredImage: p.featuredImage || DEFAULT_COVER_IMAGE,
       authorAvatar: p.authorAvatar || '/images/team-avatar.webp',
-      readTime: p.readTime || 7,
+      readTime: estimateReadTime(p.content || ''),
     }));
-  fallbackPosts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  fallbackPosts.sort((a, b) =>
+    new Date(b.date).getTime() - new Date(a.date).getTime() || a.slug.localeCompare(b.slug)
+  );
   cachedPosts[lang] = { posts: fallbackPosts, timestamp: now };
   return fallbackPosts;
 }
@@ -1790,6 +1797,32 @@ export function formatDate(dateStr: string, lang: 'en' | 'es'): string {
   const date = new Date(dateStr + 'T00:00:00');
   const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' };
   return date.toLocaleDateString(lang === 'es' ? 'es-ES' : 'en-US', options);
+}
+
+/** Words per minute, matching the rate the content engine uses. */
+const WORDS_PER_MINUTE = 200;
+
+/**
+ * Estimated reading time in minutes, derived from the body.
+ *
+ * `readTime` is a stored Firestore field that was written once and never
+ * recomputed, so all 12 published posts advertised 7-9 minutes for articles of
+ * 2,100 to 3,700 words. Deriving it from the content means it can never go
+ * stale again — and a post edited by hand is right without a migration.
+ *
+ * Markdown is stripped first: link targets, image tokens and table pipes are
+ * not prose, and counting them would inflate the estimate.
+ */
+export function estimateReadTime(markdown: string): number {
+  const words = (markdown || '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[|#>*_`-]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 }
 
 /**

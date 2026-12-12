@@ -313,13 +313,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
                Spanish body:  ![breve descripción en español de la foto](IMG_SLOT_1)
                English body:  ![brief English description of the photo](IMG_SLOT_1)
                Write the alt text yourself, in the language of that body. Never paste an English caption into the Spanish article.
-             - IMPORTANT VISUAL PACING: Write 1 to 2 comprehensive analytical paragraphs immediately AFTER the image before embedding any infographic! NEVER place an image and an infographic consecutively.
+             - IMPORTANT VISUAL PACING: write 1 to 2 analytical paragraphs immediately after the image before adding a markdown table. Never place an image and a table consecutively.
           
-          3. Mandatory Embedded Infographics & Data Visualizations (2 to 3 Components - Light & Dark Themes):
-             - Embed AT LEAST 2 to 3 distinct custom HTML/CSS/SVG visual components spaced naturally throughout the article.
-             - Use both LIGHT THEME (e.g. white background with light border for checklists/flow maps) and DARK THEME (e.g. slate navy #1A2E35 with gold highlights for economic stats) where appropriate.
-             - Every HTML component MUST be flush to column 0 with 0 leading spaces (NO 4-space indent).
-             - Article Length: The complete post MUST be in-depth, thorough, and comprehensive (target 2,500 to 4,000+ words).
+          3. Visual Variety (Markdown Only - 1 to 2 Components per article):
+             - The article body is MARKDOWN. Write NO HTML: no <div>, <table> tags, <svg>, style="", class="", no Tailwind utilities, no ASCII or box-character diagrams, no code fences.
+             - Vary the TYPE across the article by choosing 1 to 2 of: a markdown comparison table, a markdown data table with cited figures, a bold-lead numbered step list, a definition list, or a single blockquote callout.
+             - Never put two table-bearing H2 sections next to each other, and never place a table immediately before or after an image.
+             - Article Length: The complete post MUST be in-depth, thorough, and comprehensive (target 2,000 to 3,500 words per language version).
           
           4. Real-World Case Studies (Ejemplos Prácticos):
              - "## Ejemplos Prácticos y Casos de Estudio"
@@ -395,10 +395,10 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           [keyword 1, keyword 2, keyword 3, keyword 4]
 
           ===CONTENT_ES===
-          [Full in-depth Spanish article with ## headings, in-text research links, embedded HTML checklist/infographic, image markdown, and official references section]
+          [Full in-depth Spanish article with ## headings, in-text research links, a markdown summary table or step list, image markdown, and official references section]
 
           ===CONTENT_EN===
-          [Full in-depth English article with ## headings, in-text research links, embedded HTML checklist/infographic, image markdown, and official references section]
+          [Full in-depth English article with ## headings, in-text research links, a markdown summary table or step list, image markdown, and official references section]
         `;
 
         // Ground the draft in live sources: the server searches the topic and

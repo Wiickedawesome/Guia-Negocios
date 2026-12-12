@@ -5,8 +5,6 @@
  * is consistent regardless of which surface produced it.
  */
 
-import { BRAND_PALETTE } from './infographics';
-
 export const BRAND_FACTS = {
   name: 'GUIA DE NEGOCIOS',
   legalName: 'Guia de Negocios LLC',
@@ -57,7 +55,7 @@ BRAND VOICE & EDITORIAL IDENTITY — GUIA DE NEGOCIOS (MANDATORY):
 7. Brand positioning: Nationwide reach, Knoxville roots. Closing CTAs mention headquarters + nationwide remote service. NEVER claim to be a law firm or CPA firm; say "we guide you / connect you with licensed professionals" for legal/tax filing advice.
 8. Ustedeo + usted-form CTAs: "Póngase en contacto", "Programe su consulta gratuita" — never "tú" forms.
 9. Reading level: professional but accessible; short paragraphs (2-3 sentences max); bold key terms on first use.
-10. Colour palette lock: any HTML/CSS/SVG you write may only use these hex values: ${BRAND_PALETTE.join(', ')}. No blues, no violets, no other hex codes, no non-neutral Tailwind colour classes. If you need a second colour, use the dark charcoal or the soft mint.
+10. No HTML, ever: the article body is markdown and the site's design system owns all styling. Never write <div>, <table> tags, <svg>, style="", class="", Tailwind utilities or ASCII diagrams, and never wrap content in code fences. Visual variety comes from markdown tables, bold-lead step lists, definition lists and at most one blockquote callout.
 11. Never author an internal URL yourself. Only link to internal paths that appear verbatim in the prompt's link allowlist or that you are explicitly given. Any other /es/... or /en/... path you write returns a 404 on the live site.
 `.trim();
 }

@@ -4,7 +4,7 @@ import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import LegalDisclaimer from '../../components/LegalDisclaimer.astro';
 import { getLangFromUrl, useTranslations } from '../../i18n/utils';
-import { getBlogPosts, formatDate, optimizeImageUrl } from '../../utils/blog';
+import { getBlogPosts, formatDate, optimizeImageUrl, estimateReadTime } from '../../utils/blog';
 
 const lang = getLangFromUrl(Astro.url);
 const t = useTranslations(lang);
@@ -188,7 +188,7 @@ const posts = await getBlogPosts('en');
               excerpt: data.metaDescEn || data.metaDesc || deriveExcerpt(data.contentEn),
               tags: data.keywords || [],
               date: data.publishDate || (data.createdAt ? data.createdAt.split('T')[0] : '2026-08-17'),
-              readTime: data.readTime || 7,
+              readTime: estimateReadTime(content),
               author: data.author || 'Guia Negocios Team',
               authorAvatar: data.authorAvatar || '/images/team-avatar.webp',
               featuredImage: data.featuredImage || DEFAULT_COVER_IMAGE
@@ -198,8 +198,11 @@ const posts = await getBlogPosts('en');
 
         if (livePosts.length === 0 || !grid) return;
 
-        // Sort by date descending
-        livePosts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        // Sort by date descending; same-day posts fall back to the slug so the
+        // order is stable across builds instead of following Firestore's return.
+        livePosts.sort((a, b) =>
+          new Date(b.date).getTime() - new Date(a.date).getTime() || String(a.slug).localeCompare(String(b.slug))
+        );
 
         const existingSlugs = new Set();
         grid.querySelectorAll('.blog-card').forEach(card => {

@@ -98,6 +98,15 @@ const FENCE = /^\s*```/;
 /** Box-drawing and arrow glyphs. Outside a fence these render as junk paragraphs. */
 const ASCII_ART = /[├└│┌┐┘┬┴┼─►←↑↓]/;
 
+/**
+ * A raw HTML block at the start of a line. Blog bodies are markdown: the site's
+ * design system owns all styling, so a generated card, grid or inline SVG is a
+ * defect, not a flourish. This is the check that would have caught the 119
+ * Tailwind blocks (rounded-2xl cards, pill badges, shadow-sm, text-xs, inline
+ * <svg>) that had to be rewritten by hand out of all 12 published posts.
+ */
+const HTML_BLOCK = /^\s*<(?:div|table|section|figure|aside|svg|span|p)\b/i;
+
 /** Count words in markdown, ignoring HTML tags, code fences and table pipes. */
 export function countWords(markdown: string): number {
   const text = String(markdown || '')
@@ -192,6 +201,7 @@ export function auditArticle(
   const strayArt: number[] = [];
   const fencedArt: number[] = [];
   const bodyH1: number[] = [];
+  const htmlBlocks: number[] = [];
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -205,6 +215,7 @@ export function auditArticle(
       continue;
     }
     if (H1_HEADING.test(line)) bodyH1.push(i + 1);
+    if (HTML_BLOCK.test(line)) htmlBlocks.push(i + 1);
     if (H2_HEADING.test(line)) {
       h2Indexes.push(i);
       if (isSourcesHeading(line)) sourcesIndexes.push(i);
@@ -239,6 +250,12 @@ export function auditArticle(
   // prints the title a second time under the hero.
   if (bodyH1.length) {
     violations.push(`body repeats the title as an H1 heading (line ${bodyH1[0]})`);
+  }
+
+  // Blog bodies are markdown. A raw HTML block bypasses the design system and
+  // cannot be styled or restyled with the rest of the site.
+  if (htmlBlocks.length) {
+    violations.push(`${htmlBlocks.length} raw HTML block(s) in the body, starting line ${htmlBlocks[0]}`);
   }
 
   return { words, meetsLength: words >= WORD_MIN, violations };
