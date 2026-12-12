@@ -226,6 +226,31 @@ Because the logo sits in the same row as the heading, it costs no height on desk
 
 Omitting it from `<Header>` makes the language toggle 404, because the default toggle only swaps `/es` ↔ `/en` and keeps the slug.
 
+### 1.8 Article Bodies — Markdown Only
+
+Blog and landing-page bodies carry **no HTML of their own**. `markdownToHtml` +
+`processHtmlForBlog` (`src/utils/blog.ts`) wrap the output in this design system; a body that
+ships its own markup bypasses every rule above it.
+
+| Allowed | Banned |
+| :--- | :--- |
+| `##`/`###` headings, paragraphs, **bold-lead** lists, numbered steps | `<div>`, `<table>`, `<section>`, `<figure>`, `<aside>`, `<svg>`, `<span>`, `<p>` |
+| One markdown table per comparison | Inline `style="…"`, Tailwind utilities, `rounded-*`, `shadow-*`, `bg-gradient-*` |
+| One `>` blockquote callout | Fenced ASCII diagrams (`+---+`, `├─►`) and `<pre>` art |
+| One `---` divider | A body `<h1>` — the hero owns the title; the renderer drops a duplicate |
+| `![alt](url)` images | Hex colours outside the palette above |
+
+**This is enforced, not advisory.** `contentQuality.ts` flags `HTML_BLOCK` (any line starting
+with a real block tag) and `fencedArt` violations. Every generation surface —
+`src/utils/infographics.ts`, `functions/src/contentEngine.ts`, `src/pages/admin/blog.astro`, the
+editor's insert chip, `.agents/skills/blog-visual-designer/SKILL.md` — must state the
+markdown-only contract.
+
+**Why the guard exists:** a model imitates the example, not the prose. Seven surfaces were still
+handing the model ready-made Tailwind card templates while the prose said "use brand colours",
+which produced 119 hand-rolled HTML blocks across 12 live posts (2026-12). Every one had to be
+rewritten by hand.
+
 ---
 
 ## 2. i18n Architecture & Translation Mechanics

@@ -43,7 +43,7 @@ Each document in the `blogs` collection represents a bilingual blog article.
 | `featuredImage` | `string` | Hero image URL used for the post card and OG image |
 | `imageCredit` | `string` | Attribution string for the hero image (e.g. `"Photo by Unsplash"`) |
 | `authorAvatar` | `string` | Path to the author avatar asset |
-| `readTime` | `string` | Displayed reading-time estimate |
+| `readTime` | `string` | **Legacy — not read.** Reading time is derived at render time by `estimateReadTime()` (200 wpm) from the body word count, so a hand-edited post is always correct without a migration. |
 | `updatedAt` | `string` | ISO 8601 last-modified timestamp |
 
 > **Title-length budget (enforced by the SEO agent's crawler):** the rendered `<title>` is
@@ -127,7 +127,16 @@ Repair tools: `scripts/dedupe-stock-photos.mjs` (dry-run by default) and `script
 When a blog document is fetched from Firestore:
 
 1. **`markdownToHtml(markdown: string)`**: Parses raw markdown into structured HTML. Replaces Unsplash image syntax with lazy-loaded `<img>` tags and formats blockquotes.
-2. **`processHtmlForBlog(html: string)`**: Analyzes `<h2>` and `<h3>` tags in the HTML, injects unique `id="..."` anchor attributes, and generates a structured Table of Contents (ToC) array.
+2. **`processHtmlForBlog(html: string)`**: Analyzes `<h2>` and `<h3>` tags in the HTML, injects unique `id="..."` anchor attributes, and generates a structured Table of Contents (ToC) array. A body `<h1>` is **dropped** — the hero renders the title, so keeping it would print the title twice.
+
+> **Article bodies are markdown only.** No HTML, no SVG, no fenced ASCII diagrams, no body `<h1>`.
+> The rule, its rationale and the enforcement gate are in
+> [docs/03](file:///home/wicked/Projects/Guia%20Negocios/docs/03-styling-and-i18n.md) §1.8 — every
+> generation surface must state it, because a model imitates the examples a prompt shows it.
+
+> **Reading time is derived, never stored.** `estimateReadTime()` (200 wpm, matching the content
+> engine's own `Math.round(words/200)`) runs on the rendered body in `getBlogPosts`, both listing
+> pages and both `view` shells. The Firestore `readTime` field is legacy and read nowhere.
 
 ---
 

@@ -25,6 +25,10 @@ Full documentation: https://docs.astro.build
   the tier cards, `drop-shadow-*` on the decorative logo and blog `<h1>`, and the mobile-menu overlay.
   Any new page, blog post, landing page or service guide must follow it, and a change that contradicts
   it must update it in the same commit.
+- **Blog and landing-page bodies are markdown only** — no HTML, no SVG, no fenced ASCII art, no body
+  `<h1>`. `contentQuality.ts` enforces it (`HTML_BLOCK`, `fencedArt`) and every generation surface must
+  state it; see `docs/03-styling-and-i18n.md` §1.8. Never run `scripts/generate-infographics.mjs` — it
+  re-injects the banned HTML.
 - **New pages:** copy the left-aligned 7xl hero from that doc, render `<Header slot="header" />` and
   `<Footer slot="footer" />`, keep the 32px gutter, and ship both locales together. If the slug differs
   between locales, pass `altPath` to `<Header>` as well as `<BaseLayout>` — the header does not inherit it.
