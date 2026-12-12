@@ -163,6 +163,56 @@ const posts = await getBlogPosts('en');
       return url;
     }
 
+    /** Renders one listing card. Same markup the static build emits. */
+    function buildCard(post: any): HTMLElement {
+      const card = document.createElement('article');
+      card.className = 'blog-card group flex flex-col bg-brand-light transition-colors duration-300 hover:bg-brand-primary overflow-hidden';
+      card.setAttribute('data-title', String(post.title).toLowerCase());
+      card.setAttribute('data-excerpt', String(post.excerpt).toLowerCase());
+      card.setAttribute('data-tags', (post.tags || []).join(',').toLowerCase());
+
+      const tagBadge = post.tags?.length > 0
+        ? `<div class="absolute top-4 left-4"><span class="text-[0.65rem] bg-white/95 text-brand-primary px-2.5 py-1 font-bold uppercase tracking-[0.18em]">${post.tags[0]}</span></div>`
+        : '';
+
+      const postUrl = `/en/blog/${post.slug}`;
+      const formattedDate = formatClientDate(post.date, 'en');
+      const optimizedImg = optimizeClientImg(post.featuredImage, 600);
+      const optimizedAvatar = optimizeClientImg(post.authorAvatar, 48);
+
+      card.innerHTML = `
+        <a href="${postUrl}" class="block w-full h-48 relative overflow-hidden bg-slate-100">
+          <img src="${optimizedImg}" alt="${post.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" width="384" height="192" />
+          ${tagBadge}
+        </a>
+        <div class="p-8 lg:p-9 flex flex-col flex-1">
+          <div class="flex items-center gap-3 text-xs text-slate-600 mb-3 font-medium transition-colors duration-300 group-hover:text-white/60">
+            <time>${formattedDate}</time>
+            <span>•</span>
+            <span>${post.readTime} MIN READ</span>
+          </div>
+          <h3 class="text-xl lg:text-[1.35rem] font-heading font-semibold text-brand-dark mb-3 leading-snug tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
+            <a href="${postUrl}">
+              ${post.title}
+            </a>
+          </h3>
+          <p class="text-slate-600 mb-6 leading-relaxed flex-1 text-sm line-clamp-3 transition-colors duration-300 group-hover:text-white/75">
+            ${post.excerpt}
+          </p>
+          <div class="flex items-center justify-between mt-auto pt-4 border-t border-slate-200/70 transition-colors duration-300 group-hover:border-white/20">
+            <div class="flex items-center gap-2">
+              <img src="${optimizedAvatar}" alt="${post.author}" class="w-6 h-6 rounded-full object-cover" width="24" height="24" loading="lazy" decoding="async" />
+              <span class="text-xs font-bold text-slate-700 transition-colors duration-300 group-hover:text-white">${post.author}</span>
+            </div>
+            <a href="${postUrl}" class="text-brand-primary font-bold text-sm flex items-center gap-1 transition-colors duration-300 group-hover:text-brand-accent">
+              Read More <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+            </a>
+          </div>
+        </div>
+      `;
+      return card;
+    }
+
     async function loadLivePublishedPosts() {
       try {
         const q = query(
@@ -204,66 +254,13 @@ const posts = await getBlogPosts('en');
           new Date(b.date).getTime() - new Date(a.date).getTime() || String(a.slug).localeCompare(String(b.slug))
         );
 
-        const existingSlugs = new Set();
-        grid.querySelectorAll('.blog-card').forEach(card => {
-          const link = card.querySelector('a')?.getAttribute('href') || '';
-          const matchSlug = link.includes('slug=') ? link.split('slug=')[1]?.split('&')[0] : link.split('/').pop();
-          if (matchSlug) existingSlugs.add(matchSlug);
-        });
+        // Rebuild the whole grid from the sorted list. The previous version
+        // diffed the static cards against Firestore and prepended the ones it
+        // thought were missing, which meant the rendered order was a merge of
+        // two sorts and any slug drift produced a duplicate card. Replacing the
+        // children makes the sorted order the only order that can be shown.
+        grid.replaceChildren(...livePosts.map((post) => buildCard(post)));
 
-        // Newest first: the list is sorted descending and prepend() puts each
-        // successive card on top, so iterate in reverse — otherwise the oldest
-        // post ends up first in the grid.
-        [...livePosts].reverse().forEach(post => {
-          if (!existingSlugs.has(post.slug)) {
-            const card = document.createElement('article');
-            card.className = 'blog-card group flex flex-col bg-brand-light transition-colors duration-300 hover:bg-brand-primary overflow-hidden';
-            card.setAttribute('data-title', post.title.toLowerCase());
-            card.setAttribute('data-excerpt', post.excerpt.toLowerCase());
-            card.setAttribute('data-tags', post.tags.join(',').toLowerCase());
-
-            const tagBadge = post.tags.length > 0
-              ? `<div class="absolute top-4 left-4"><span class="text-[0.65rem] bg-white/95 text-brand-primary px-2.5 py-1 font-bold uppercase tracking-[0.18em]">${post.tags[0]}</span></div>`
-              : '';
-
-            const postUrl = `/en/blog/${post.slug}`;
-            const formattedDate = formatClientDate(post.date, 'en');
-            const optimizedImg = optimizeClientImg(post.featuredImage, 600);
-            const optimizedAvatar = optimizeClientImg(post.authorAvatar, 48);
-
-            card.innerHTML = `
-              <a href="${postUrl}" class="block w-full h-48 relative overflow-hidden bg-slate-100">
-                <img src="${optimizedImg}" alt="${post.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" width="384" height="192" />
-                ${tagBadge}
-              </a>
-              <div class="p-8 lg:p-9 flex flex-col flex-1">
-                <div class="flex items-center gap-3 text-xs text-slate-600 mb-3 font-medium transition-colors duration-300 group-hover:text-white/60">
-                  <time>${formattedDate}</time>
-                  <span>•</span>
-                  <span>${post.readTime} MIN READ</span>
-                </div>
-                <h3 class="text-xl lg:text-[1.35rem] font-heading font-semibold text-brand-dark mb-3 leading-snug tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
-                  <a href="${postUrl}">
-                    ${post.title}
-                  </a>
-                </h3>
-                <p class="text-slate-600 mb-6 leading-relaxed flex-1 text-sm line-clamp-3 transition-colors duration-300 group-hover:text-white/75">
-                  ${post.excerpt}
-                </p>
-                <div class="flex items-center justify-between mt-auto pt-4 border-t border-slate-200/70 transition-colors duration-300 group-hover:border-white/20">
-                  <div class="flex items-center gap-2">
-                    <img src="${optimizedAvatar}" alt="${post.author}" class="w-6 h-6 rounded-full object-cover" width="24" height="24" loading="lazy" decoding="async" />
-                    <span class="text-xs font-bold text-slate-700 transition-colors duration-300 group-hover:text-white">${post.author}</span>
-                  </div>
-                  <a href="${postUrl}" class="text-brand-primary font-bold text-sm flex items-center gap-1 transition-colors duration-300 group-hover:text-brand-accent">
-                    Read More <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                  </a>
-                </div>
-              </div>
-            `;
-            grid.prepend(card);
-          }
-        });
         // Cards added after hydration must respect a filter already typed.
         applyFilter();
       } catch (err) {
