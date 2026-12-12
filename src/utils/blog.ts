@@ -1795,30 +1795,25 @@ export function formatDate(dateStr: string, lang: 'en' | 'es'): string {
 /**
  * Process HTML content to inject IDs into headings and extract a Table of Contents.
  *
- * The article hero already renders the page's single <h1>, so a leading markdown
- * "# Title" is demoted to <h2>. It is flagged `data-no-toc` because the hero
- * shows the same text immediately above the contents list, and the flag is
- * stripped before the HTML is emitted.
+ * The article hero already renders the page's single <h1>, so a markdown
+ * "# Title" in the body is dropped entirely. It used to be demoted to <h2>
+ * and flagged `data-no-toc`, which hid it from the contents list but still
+ * printed the title a second time directly under the hero.
  */
 export function processHtmlForBlog(html: string) {
   const toc: { id: string; text: string; level: number }[] = [];
 
-  const bodyHtml = html.replace(/<h1([^>]*)>(.*?)<\/h1>/g, '<h2$1 data-no-toc>$2</h2>');
+  const bodyHtml = html.replace(/<h1[^>]*>.*?<\/h1>\s*/gis, '');
 
   const processedHtml = bodyHtml.replace(/<h([23])([^>]*)>(.*?)<\/h\1>/g, (_match, levelStr, attrs, text) => {
     const plainText = text.replace(/<[^>]*>/g, '');
     const id = plainText.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const level = parseInt(levelStr, 10);
 
-    const isTitleEcho = attrs.includes('data-no-toc');
-    const cleanAttrs = attrs.replace(/\s*data-no-toc/, '');
-
     // Only add if not already has an ID (prevent dupes if Quill adds one)
-    const headingAttrs = cleanAttrs.includes('id=') ? cleanAttrs : ` id="${id}"` + cleanAttrs;
+    const headingAttrs = attrs.includes('id=') ? attrs : ` id="${id}"` + attrs;
 
-    if (!isTitleEcho) {
-      toc.push({ id, text: plainText, level });
-    }
+    toc.push({ id, text: plainText, level });
 
     return `<h${level}${headingAttrs}>${text}</h${level}>`;
   });

@@ -92,6 +92,7 @@ export function isSourcesHeading(line: string): boolean {
 }
 
 const H2_HEADING = /^##\s+/;
+const H1_HEADING = /^#\s+\S/;
 const FENCE = /^\s*```/;
 
 /** Box-drawing and arrow glyphs. Outside a fence these render as junk paragraphs. */
@@ -189,6 +190,8 @@ export function auditArticle(
   let fenceCount = 0;
   let insideFence = false;
   const strayArt: number[] = [];
+  const fencedArt: number[] = [];
+  const bodyH1: number[] = [];
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -197,7 +200,11 @@ export function auditArticle(
       insideFence = !insideFence;
       continue;
     }
-    if (insideFence) continue;
+    if (insideFence) {
+      if (ASCII_ART.test(line)) fencedArt.push(i + 1);
+      continue;
+    }
+    if (H1_HEADING.test(line)) bodyH1.push(i + 1);
     if (H2_HEADING.test(line)) {
       h2Indexes.push(i);
       if (isSourcesHeading(line)) sourcesIndexes.push(i);
@@ -220,6 +227,18 @@ export function auditArticle(
 
   if (strayArt.length) {
     violations.push(`${strayArt.length} ASCII-diagram line(s) outside a code fence (from line ${strayArt[0]})`);
+  }
+
+  // A fenced diagram renders as monospace typewriter art, which is not
+  // editorial content. Every diagram belongs in prose or a markdown table.
+  if (fencedArt.length) {
+    violations.push(`${fencedArt.length} ASCII-diagram line(s) inside a code fence (from line ${fencedArt[0]})`);
+  }
+
+  // The article hero renders the page's only <h1>. A markdown H1 in the body
+  // prints the title a second time under the hero.
+  if (bodyH1.length) {
+    violations.push(`body repeats the title as an H1 heading (line ${bodyH1[0]})`);
   }
 
   return { words, meetsLength: words >= WORD_MIN, violations };

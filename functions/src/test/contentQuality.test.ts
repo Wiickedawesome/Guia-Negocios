@@ -21,7 +21,6 @@ function validArticle(words = WORD_MIN + 200): string {
   const perRepeat = filler.trim().split(/\s+/).length;
   const repeats = Math.ceil(words / perRepeat);
   return [
-    '# Título',
     '## Respuesta directa',
     'Una LLC se forma presentando los Artículos de Organización.',
     filler.repeat(repeats).replace(/\./g, '. '),
@@ -134,10 +133,21 @@ test('REGRESSION: ASCII diagrams outside a code fence are flagged', () => {
   assert.ok(audit.violations.some((v) => v.includes('ASCII-diagram')));
 });
 
-test('ASCII diagrams inside a code fence are accepted', () => {
+test('REGRESSION: ASCII diagrams inside a code fence are flagged', () => {
+  // Fence support stopped these glyphs becoming literal paragraphs, but the
+  // fence itself renders as monospace typewriter art. Diagrams belong in prose
+  // or a markdown table, so a fenced diagram is now a defect in its own right.
   const body = `${validArticle()}\n\`\`\`\n[Búsqueda de Local]\n        ├─► Uso Permitido\n\`\`\``;
   const audit = auditArticle(body, { expectImageSlots: true });
-  assert.deepEqual(audit.violations, []);
+  assert.ok(audit.violations.some((v) => v.includes('inside a code fence')));
+});
+
+test('REGRESSION: a markdown H1 in the body repeats the title and is flagged', () => {
+  // The hero renders the page's only <h1>. A body H1 printed the title a
+  // second time under the hero, on every article.
+  const body = `# Licencia comercial en Knoxville\n\n${validArticle()}`;
+  const audit = auditArticle(body, { expectImageSlots: true });
+  assert.ok(audit.violations.some((v) => v.includes('repeats the title as an H1')));
 });
 
 test('REGRESSION: an unbalanced code fence is flagged', () => {

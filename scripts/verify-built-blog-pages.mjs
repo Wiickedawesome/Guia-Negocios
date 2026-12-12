@@ -110,8 +110,34 @@ for (const root of ROOTS) {
     const art = withoutPre.match(/[├└│┌┐┘┬┴┼─►←↑↓]/g) || [];
     if (art.length) issues.push(`${art.length} ASCII-art glyph(s) outside a code block`);
 
+    // 2b. ASCII box art INSIDE a <pre>. Fence support stopped the glyphs
+    //     leaking into paragraphs, but the fence itself renders as monospace
+    //     typewriter art, which is not editorial content.
+    const preFenced = [...body.matchAll(/<pre[^>]*>[\s\S]*?<\/pre>/g)]
+      .map((m) => m[0])
+      .filter((block) => /[├└│┌┐┘┬┴┼─►←↑↓]/.test(block));
+    if (preFenced.length) issues.push(`${preFenced.length} box-drawing diagram(s) inside <pre>`);
+
+    // 2c. Hand-rolled card markup injected into the prose. The template's own
+    //     chrome (nav, table of contents, hero image, blockquote style) also
+    //     uses Tailwind utilities, so the signature to look for is what only
+    //     injected HTML carries: inline style attributes on prose blocks and
+    //     gradient washes.
+    const inlineStyling = (body.match(/<div[^>]*\bstyle="/g) || []).length;
+    if (inlineStyling) issues.push(`${inlineStyling} prose <div> with inline style="" attribute`);
+    const gradients = (body.match(/\bbg-gradient-to-/g) || []).length;
+    if (gradients) issues.push(`${gradients} gradient background(s) in article body`);
+
     // 3. Headings: sources present exactly once, and last.
     const h2s = [...body.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => strip(m[1]));
+
+    // 2d. The hero renders the page's only <h1>. A body heading that repeats
+    //     the article title prints it a second time under the hero.
+    const pageTitle = strip((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [, ''])[1]);
+    if (pageTitle) {
+      const echo = h2s.findIndex((h) => h.toLowerCase() === pageTitle.toLowerCase());
+      if (echo >= 0) issues.push(`H2 #${echo + 1} repeats the page title`);
+    }
     const srcIndexes = h2s.map((h, i) => (isSourcesHeading(h) ? i : -1)).filter((i) => i >= 0);
     if (h2s.length === 0) issues.push('no H2 headings at all');
     if (srcIndexes.length === 0) issues.push('no official-sources section');
