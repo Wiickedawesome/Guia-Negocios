@@ -391,6 +391,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
         spellChecker: false,
         placeholder: "Escribe tu contenido en Markdown aquí...",
         status: false,
+        previewRender: (plainText: string) => markdownToHtml(plainText),
         toolbar: ["bold", "italic", "heading-2", "heading-3", "|", "quote", "unordered-list", "ordered-list", "|", "link", "image", "table", "|", "preview", "side-by-side", "fullscreen", "|", "guide"]
       });
 
@@ -400,6 +401,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
         spellChecker: false,
         placeholder: "Write your Markdown content here...",
         status: false,
+        previewRender: (plainText: string) => markdownToHtml(plainText),
         toolbar: ["bold", "italic", "heading-2", "heading-3", "|", "quote", "unordered-list", "ordered-list", "|", "link", "image", "table", "|", "preview", "side-by-side", "fullscreen", "|", "guide"]
       });
 

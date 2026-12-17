@@ -14,6 +14,13 @@
  */
 
 import { TITLE_MAX_LENGTH, TITLE_MIN_LENGTH, TITLE_TARGET, WORD_MAX, WORD_MIN } from './contentQuality.js';
+import {
+  BLOCK_SPECS,
+  ICON_NAMES,
+  MAX_BLOCKS_PER_ARTICLE,
+  MIN_BLOCK_FAMILIES,
+  MIN_BLOCKS_PER_ARTICLE,
+} from './blogBlocks.js';
 
 export const BRAND_FACTS = {
   name: 'GUIA DE NEGOCIOS',
@@ -71,10 +78,45 @@ BRAND VOICE & EDITORIAL IDENTITY — GUIA DE NEGOCIOS (MANDATORY):
 7. Brand positioning: Nationwide reach, Knoxville roots. Closing CTAs mention headquarters + nationwide remote service. NEVER claim to be a law firm or CPA firm; say "we guide you / connect you with licensed professionals" for legal/tax filing advice.
 8. Ustedeo + usted-form CTAs: "Póngase en contacto", "Programe su consulta gratuita" — never "tú" forms.
 9. Reading level: professional but accessible; short paragraphs (2-3 sentences max); bold key terms on first use.
-10. No HTML, ever: the article body is markdown and the site's design system owns all styling. Never write <div>, <table> tags, <svg>, style="", class="", Tailwind utilities or ASCII diagrams, and never wrap content in code fences. Visual variety comes from markdown tables, bold-lead step lists, definition lists and at most one blockquote callout.
+10. No HTML, ever: the article body is markdown and the site's design system owns all styling. Never write <div>, <table> tags, <svg>, style="", class="", Tailwind utilities or ASCII diagrams, and never wrap content in code fences. Visual variety comes from markdown tables, bold-lead step lists, definition lists, at most one callout, and the ::: visual blocks rendered by the site (catalog below) — never hand-written markup.
 11. Never author an internal URL yourself. Only link to internal paths that appear verbatim in the prompt's link allowlist or that you are explicitly given. Any other /es/... or /en/... path you write returns a 404 on the live site.
 12. TITLE BUDGET: titleEs and titleEn must EACH be ${TITLE_TARGET} characters (hard limits ${TITLE_MIN_LENGTH}-${TITLE_MAX_LENGTH}). The layout appends " | GUIA NEGOCIOS" (16 chars) and the SEO crawler flags rendered titles over 70 chars.
 `.trim();
+}
+
+/**
+ * One-line catalog entry for the prompt: directive name, family, row count,
+ * field names, enum limit and what the block is for.
+ */
+function catalogLine(spec: (typeof BLOCK_SPECS)[number]): string {
+  const rowRange = spec.minRows === spec.maxRows ? String(spec.minRows) : `${spec.minRows}-${spec.maxRows}`;
+  const enumHint = spec.enumValues ? ` (first field: ${spec.enumValues.join('|')})` : '';
+  return `- \`:::${spec.name}\` [${spec.family}] rows ${rowRange}: ${spec.fields.join(' | ')}${enumHint} — ${spec.description}`;
+}
+
+/**
+ * The controlled visual-block contract. The site renders every block with its
+ * own HTML, icons and brand tokens; the model supplies only text rows.
+ */
+export function getVisualBlocksPrompt(avoidBlockNames: string[] = []): string {
+  const known = new Set(BLOCK_SPECS.map((spec) => spec.name));
+  const avoid = avoidBlockNames.filter((name) => known.has(name));
+  const catalog = BLOCK_SPECS.map(catalogLine).join('\n');
+  const avoidLine = avoid.length
+    ? `\n- DO NOT REPEAT — recent articles already used these block types; avoid them in this article: ${avoid.join(', ')}.`
+    : '';
+  return `
+CONTROLLED VISUAL BLOCKS (allowed — the site renderer owns all styling, icons and SVG):
+Write a block as a directive fence: \`:::block-name[optional title]\` on its own line, then one row per line, then \`:::\`.
+Fields inside a row are separated by \` | \`. Write plain text only — never HTML, CSS, SVG, colours or class names inside a block.
+${catalog}
+BLOCK RULES:
+- Use ${MIN_BLOCKS_PER_ARTICLE}-${MAX_BLOCKS_PER_ARTICLE} blocks per article. Every block must be a DIFFERENT type (max 1 of each type per article), drawn from at least ${MIN_BLOCK_FAMILIES} different families.
+- Never place two \`:::\` blocks back to back or with only a heading between them; separate every pair of blocks with at least one prose paragraph, and never place a block immediately before or after an image or a table.
+- Every data block (stat-row, stat-hero, bar-compare, before-after, fee-breakdown) must carry a real source in its source field. If you cannot source a figure, do not use the block — write prose instead.
+- Only use icon names from this list in \`icon-strip\`: ${ICON_NAMES.join(', ')}.
+- source-card URLs must be complete https:// links to pages you are confident exist.
+- A block earns its place only if it carries NEW information the surrounding prose does not already state; never repeat prose inside a block.${avoidLine}`.trim();
 }
 
 /**
@@ -86,8 +128,10 @@ BRAND VOICE & EDITORIAL IDENTITY — GUIA DE NEGOCIOS (MANDATORY):
  * that writes its own Tailwind HTML bypasses every one of those rules, which is
  * how 119 hand-rolled cards, pills, inline SVGs and `shadow-sm` blocks ended up
  * inside 12 live posts and had to be rewritten by hand.
+ *
+ * Visuals live in the controlled `:::` catalog: the renderer draws them.
  */
-export function getInfographicSystemPrompt(): string {
+export function getInfographicSystemPrompt(avoidBlockNames: string[] = []): string {
   return `
 EDITORIAL VISUAL SYSTEM — MARKDOWN ONLY:
 You are a senior editor for GUIA DE NEGOCIOS. The site's design system owns every pixel of styling: flat surfaces, hairline dividers, generous white space, a printed-business-journal look. Your job is to make the READING structure excellent, because the styling is already decided for you.
@@ -144,7 +188,8 @@ ARTICLE LENGTH & DEPTH:
 - ${WORD_MIN}-${WORD_MAX} words per language version.
 - Depth comes from specifics — named forms, exact steps, real deadlines, worked examples with numbers taken from the sources, common mistakes with their actual consequence — never from padding or repeated introductions.
 - Short paragraphs (2-3 sentences). Bold key terms on first use.
-`.trim();
+
+${getVisualBlocksPrompt(avoidBlockNames)}`.trim();
 }
 
 export interface BlogGenerationPromptContext {
@@ -158,6 +203,8 @@ export interface BlogGenerationPromptContext {
   verifiedDataBlock?: string;
   /** Extra hard rules for a specific job (e.g. dataset-only figures). */
   extraRules?: string;
+  /** Block types used by recent drafts that this draft must avoid. */
+  avoidBlockNames?: string[];
 }
 
 /** The complete system instruction for one blog generation run. */
@@ -166,7 +213,7 @@ export function buildBlogGenerationPrompt(context: BlogGenerationPromptContext):
     `You are the lead bilingual SEO/AEO/GEO strategist and executive editor for GUIA DE NEGOCIOS, a bilingual (Spanish/English) business consultancy headquartered in Knoxville, Tennessee, serving Hispanic entrepreneurs nationwide and internationally.`,
     getBrandVoicePrompt(),
     getArticleShapePrompt(),
-    getInfographicSystemPrompt(),
+    getInfographicSystemPrompt(context.avoidBlockNames ?? []),
     `ARTICLE SPECIFICATION (HARD RULES):
 - ${WORD_MIN}-${WORD_MAX} words per language version. An article below ${WORD_MIN} words is rejected.
 - Shape: hook intro (2-3 short paragraphs, bold key terms, then a single '---'), numbered key-point breakdowns with bold leads, one markdown comparison table, a worked-examples section, an errors-to-avoid section with real penalties, a closing CTA to /es/contact/ and /en/contact/, and the official-sources section as the LAST H2, ${context.sourcesRule}

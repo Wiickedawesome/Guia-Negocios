@@ -41,6 +41,7 @@ Each document in the `blogs` collection represents a bilingual blog article.
 | `wordCountEs` / `wordCountEn` | `number` | Measured word count per language version |
 | `researchSources` / `researchQueries` | `array` | Live sources the draft was written from, so a reviewer can verify claims |
 | `removedInternalLinks` | `array<string>` | Invented internal paths unwrapped during generation |
+| `blockTypes` | `array<string>` | Visual block types the draft used; the blog machine passes the last 4 drafts' types to the prompt as a DO NOT REPEAT list |
 | `views` | `number` | Real-time page view counter |
 | `targetKeyword` | `string` | Primary SEO target keyword for the post |
 | `language` | `string` | Source language of the draft (`"es"` etc.) |
@@ -130,7 +131,7 @@ Repair tools: `scripts/dedupe-stock-photos.mjs` (dry-run by default) and `script
 
 When a blog document is fetched from Firestore:
 
-1. **`markdownToHtml(markdown: string)`**: Parses raw markdown into structured HTML. Replaces Unsplash image syntax with lazy-loaded `<img>` tags and formats blockquotes.
+1. **`markdownToHtml(markdown: string)`**: Parses raw markdown into structured HTML. Replaces Unsplash image syntax with lazy-loaded `<img>` tags, formats blockquotes, and renders `:::` visual blocks through the allow-listed renderer (`functions/src/blogBlocksHtml.ts` — unknown names are dropped).
 2. **`processHtmlForBlog(html: string)`**: Analyzes `<h2>` and `<h3>` tags in the HTML, injects unique `id="..."` anchor attributes, and generates a structured Table of Contents (ToC) array. A body `<h1>` is **dropped** — the hero renders the title, so keeping it would print the title twice.
 
 > **Article bodies are markdown only.** No HTML, no SVG, no fenced ASCII diagrams, no body `<h1>`.

@@ -1,15 +1,17 @@
 ---
 name: blog-visual-designer
-description: Editorial structure guidance for GUIA DE NEGOCIOS blog posts. Covers how to make a long article scannable using markdown only — tables, step lists, definition lists and one callout — inside the site's flat editorial design system.
+description: Editorial structure guidance for GUIA DE NEGOCIOS blog posts. Covers how to make a long article scannable using markdown plus the controlled `:::` visual-block catalog (rendered by the site) — tables, lists, stat strips, timelines, mockups, callouts — inside the site's flat editorial design system.
 ---
 
 # Blog Visual & Editorial Structure Skill
 
-This skill governs how a GUIA DE NEGOCIOS article is made scannable **without writing any HTML**. The site's design system owns every pixel of styling; the article body is markdown.
+This skill governs how a GUIA DE NEGOCIOS article is made scannable **without writing any HTML**. The site's design system owns every pixel of styling; the article body is markdown plus allow-listed `:::` blocks the site renderer draws.
 
 ## 0. Output contract (non-negotiable)
 
 - **Markdown only.** No `<div>`, `<span>`, `<table>` tags, `<section>`, `<figure>`, `<svg>`, no `style=""`, no `class=""`, no Tailwind utility classes.
+- **Controlled visual blocks are the only visual extension.** Write `:::block-name[optional title]` fences from the 31-block catalog in `functions/src/blogBlocks.ts` (families: data, process, compare, define, mockup, editorial). Fields are plain text separated by ` | `, one row per line, ending with `:::`. The renderer (`functions/src/blogBlocksHtml.ts`) owns HTML, icons and colours — never hand-write markup, SVG, colours or class names inside or outside a block.
+- **Variety is enforced:** 4-8 blocks per article, max 1 of each type, at least 3 families, never two blocks back-to-back (write a prose paragraph between them), never directly before/after an image or table. Data blocks need a real source in the source field; `source-card` URLs must be full `https://` links; `icon-strip` icons must come from `ICON_NAMES`; at most one callout total across `:::callout` and `>` blockquote.
 - **No ASCII art and no code fences.** A fence renders as monospace typewriter art inside a blog post.
 - **No `<h1>` in the body.** The page hero renders the only `<h1>`; a markdown `# Title` prints the title a second time.
 - **No emojis.** No hex codes or colour classes in prose — articles contain no colour.
@@ -23,7 +25,9 @@ Why this is blunt: an earlier version of this skill handed the model ready-made 
 - Every H2 opens with a 1-2 sentence direct answer to its own heading, then goes deeper.
 - Every H2 must carry a fact that appears nowhere else: a number, a deadline, a form name, or a worked example.
 
-## 2. The only visual forms allowed
+## 2. The visual forms
+
+Markdown forms:
 
 | Form | Use it for | Notes |
 | :--- | :--- | :--- |
@@ -31,10 +35,21 @@ Why this is blunt: an earlier version of this skill handed the model ready-made 
 | Data table | real cited figures | put "Fuente: <organización> — <URL>" in the row or right below |
 | Step list | a process | `1. **Verb-first lead:**` then 2 sentences |
 | Definition list | a set of terms | `- **Término:** una línea` |
-| Callout blockquote | the single biggest warning in the article | `> **Atención:** …` — **one per article, maximum** |
+| Callout blockquote | the single biggest warning in the article | `> **Atención:** …` — **one per article, maximum** (counts with `:::callout`) |
 | Horizontal rule | after the opening hook | `---`, once |
 
-Nothing else. No metric cards, no progress bars, no timelines, no decision matrices drawn with characters, no colour chips.
+Controlled `:::` blocks (`functions/src/blogBlocks.ts` is the authority — names, families, row ranges, fields and enums live there and in the prompt):
+
+| Family | Blocks |
+| :--- | :--- |
+| data | `stat-row`, `stat-hero`, `bar-compare`, `before-after`, `fee-breakdown` |
+| process | `steps`, `timeline`, `flow`, `checklist`, `cycle`, `calendar` |
+| compare | `versus`, `pros-cons`, `myth-fact`, `quadrant`, `decision-path` |
+| define | `term-grid`, `acronym-breakdown`, `key-takeaway`, `glossary-list` |
+| mockup | `mockup-search`, `mockup-browser`, `mockup-phone`, `mockup-document`, `mockup-card`, `mockup-map` |
+| editorial | `callout`, `pullquote`, `source-card`, `do-dont`, `icon-strip` |
+
+No hand-written cards, progress bars outside `bar-compare`, decision matrices outside `quadrant`, colour chips or inline SVG.
 
 ## 3. Pacing rules
 
@@ -59,8 +74,9 @@ No invented statistics, no success/conversion/survival rates for Guia Negocios o
 
 ## 7. Anti-patterns (rejected on sight)
 
-- Indented card rows behind a left border with numbered circles — permanently banned.
+- Repeating the same 4-6 block template on every article, or using the same block type twice in one article.
 - Any hand-written Tailwind: `rounded-2xl`, `shadow-sm`, `text-xs`, `bg-slate-50`, `bg-white/5`, `bg-[#...]`, `bg-gradient-to-*`.
-- Inline `<svg>` icons.
+- Inline `<svg>` icons or hand-drawn diagrams.
 - `+---+` boxes or `│ ├─►` flow diagrams, inside a fence or outside it.
+- A table or `:::` block placed right before/after an image, or two blocks back-to-back.
 - Repeating the article title as the first line of the body.

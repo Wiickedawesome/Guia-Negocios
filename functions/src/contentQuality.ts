@@ -1,3 +1,13 @@
+import {
+  BLOCK_CLOSE,
+  BLOCK_OPEN,
+  MAX_BLOCKS_PER_ARTICLE,
+  MIN_BLOCK_FAMILIES,
+  MIN_BLOCKS_PER_ARTICLE,
+  findBlockSpec,
+  parseBlockDirective,
+} from './blogBlocks.js';
+
 /**
  * Article quality gate.
  *
@@ -134,6 +144,7 @@ const HTML_BLOCK = /^\s*<(?:div|table|section|figure|aside|svg|span|p)\b/i;
 export function countWords(markdown: string): number {
   const text = String(markdown || '')
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^:::[^\n]*$/gm, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/[#*_>`|~-]/g, ' ');
   return text.split(/\s+/).filter(Boolean).length;
@@ -148,6 +159,11 @@ export interface ArticleAuditOptions {
    * auditing published content with this on would flag every finished article.
    */
   expectImageSlots?: boolean;
+  /**
+   * Enforce the controlled visual-block variety rules (minimum 4 blocks, at
+   * least 3 families). Only meaningful on a fresh draft, like expectImageSlots.
+   */
+  expectBlocks?: boolean;
 }
 
 /**
@@ -291,14 +307,98 @@ export function auditArticle(
     violations.push(`${htmlBlocks.length} raw HTML block(s) in the body, starting line ${htmlBlocks[0]}`);
   }
 
-  // The editorial system allows at most one blockquote callout and a single
-  // horizontal rule after the opening hook (docs/03 §1.8, blog-visual-designer
-  // §2). A generated draft carried two of each and passed every other check.
+  // The editorial system allows at most one callout and a single horizontal
+  // rule after the opening hook (docs/03 §1.8, blog-visual-designer §2). Both a
+  // blockquote callout and a `:::callout` block count toward that limit.
   if (callouts.length > 1) {
     violations.push(`${callouts.length} blockquote callouts (lines ${callouts.join(', ')}); at most one per article`);
   }
   if (hrLines.length > 1) {
     violations.push(`${hrLines.length} horizontal rules (lines ${hrLines.join(', ')}); use a single --- after the opening hook at most`);
+  }
+
+  // --- Controlled visual blocks (:::name[Title] ... :::) ------------------
+  const blockNames: string[] = [];
+  let openBlock: { name: string; title: string; line: number; body: string[] } | null = null;
+  let blockInCodeFence = false;
+  let lastBlockCloseLine = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    if (FENCE.test(line)) {
+      blockInCodeFence = !blockInCodeFence;
+      continue;
+    }
+    if (blockInCodeFence) continue;
+    if (openBlock) {
+      if (BLOCK_CLOSE.test(line)) {
+        const parsed = parseBlockDirective(openBlock.name, openBlock.title, openBlock.body);
+        for (const issue of parsed.issues) {
+          violations.push(`visual block :::${openBlock.name} (line ${openBlock.line}): ${issue}`);
+        }
+        blockNames.push(openBlock.name);
+        openBlock = null;
+        lastBlockCloseLine = i;
+      } else {
+        openBlock.body.push(line);
+      }
+      continue;
+    }
+    const openMatch = line.match(BLOCK_OPEN);
+    if (openMatch) {
+      if (lastBlockCloseLine >= 0) {
+        const between = lines.slice(lastBlockCloseLine + 1, i);
+        const hasProse = between.some((betweenLine) => {
+          const trimmed = betweenLine.trim();
+          if (!trimmed) return false;
+          if (BLOCK_OPEN.test(trimmed) || BLOCK_CLOSE.test(trimmed)) return false;
+          if (/^#{1,6}\s/.test(trimmed)) return false;
+          if (trimmed.startsWith('|')) return false;
+          if (/^!\[/.test(trimmed)) return false;
+          return true;
+        });
+        if (!hasProse) {
+          violations.push(`visual blocks placed back-to-back near line ${i + 1}; separate every pair of blocks with a prose paragraph`);
+        }
+      }
+      openBlock = {
+        name: openMatch[1] ?? '',
+        title: openMatch[2] ?? '',
+        line: i + 1,
+        body: [],
+      };
+    }
+  }
+  if (openBlock) {
+    violations.push(`unclosed visual block :::${openBlock.name} opened at line ${openBlock.line}`);
+  }
+
+  if (blockNames.length > 0 || options.expectBlocks) {
+    if (options.expectBlocks && blockNames.length < MIN_BLOCKS_PER_ARTICLE) {
+      violations.push(`visual blocks: found ${blockNames.length}, expected at least ${MIN_BLOCKS_PER_ARTICLE}`);
+    }
+    if (blockNames.length > MAX_BLOCKS_PER_ARTICLE) {
+      violations.push(`visual blocks: ${blockNames.length} used, maximum is ${MAX_BLOCKS_PER_ARTICLE}`);
+    }
+    const blockCounts = new Map<string, number>();
+    for (const name of blockNames) blockCounts.set(name, (blockCounts.get(name) ?? 0) + 1);
+    for (const [name, count] of blockCounts) {
+      if (count > 1) {
+        violations.push(`visual block :::${name} used ${count} times; max 1 of each type per article`);
+      }
+    }
+    const families = new Set<string>();
+    for (const name of blockCounts.keys()) {
+      const spec = findBlockSpec(name);
+      if (spec) families.add(spec.family);
+    }
+    if (options.expectBlocks && families.size < MIN_BLOCK_FAMILIES) {
+      violations.push(`visual blocks: ${families.size} family(ies); use at least ${MIN_BLOCK_FAMILIES} families`);
+    }
+  }
+
+  const blockCallouts = blockNames.filter((name) => name === 'callout').length;
+  if (callouts.length + blockCallouts > 1) {
+    violations.push(`callouts: ${callouts.length} blockquote + ${blockCallouts} :::callout block; use at most one callout per article`);
   }
 
   return { words, meetsLength: words >= WORD_MIN, violations };

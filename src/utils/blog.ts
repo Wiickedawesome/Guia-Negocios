@@ -12,6 +12,8 @@
  */
 
 import { DEFAULT_COVER_IMAGE } from './image-fallbacks';
+import { BLOCK_CLOSE, BLOCK_OPEN } from '../../functions/src/blogBlocks';
+import { renderBlogBlock } from '../../functions/src/blogBlocksHtml';
 
 export interface BlogPost {
   title: string;
@@ -1614,6 +1616,27 @@ export function markdownToHtml(md: string): string {
       continue;
     }
 
+    // Controlled visual blocks: :::name[Optional title] ... :::
+    const blockOpen = trimmed.match(BLOCK_OPEN);
+    if (blockOpen) {
+      let closeIndex = -1;
+      for (let j = i + 1; j < lines.length; j += 1) {
+        if (BLOCK_CLOSE.test(lines[j] || '')) {
+          closeIndex = j;
+          break;
+        }
+      }
+      if (closeIndex !== -1) {
+        if (inList) { html.push(`</${listType}>`); inList = false; }
+        if (inTable) { html.push('</tbody></table></div>'); inTable = false; tableRowIndex = 0; }
+        const blockName = blockOpen[1] ?? '';
+        const blockTitle = blockOpen[2] ?? '';
+        html.push(renderBlogBlock(blockName, blockTitle, lines.slice(i + 1, closeIndex)));
+        i = closeIndex;
+        continue;
+      }
+    }
+
     // Check opening and closing HTML block elements
     const openTags = (trimmed.match(/<(div|svg|table|section|article|header|footer|figure|blockquote|details|style)\b[^>]*>/gi) || []).length;
     const closeTags = (trimmed.match(/<\/(div|svg|table|section|article|header|footer|figure|blockquote|details|style)>/gi) || []).length;
@@ -1815,6 +1838,7 @@ const WORDS_PER_MINUTE = 200;
  */
 export function estimateReadTime(markdown: string): number {
   const words = (markdown || '')
+    .replace(/^:::[^\n]*$/gm, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<[^>]*>/g, ' ')

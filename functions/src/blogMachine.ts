@@ -45,6 +45,7 @@ import {
   type LinkablePost,
 } from "./internalLinks.js";
 import { buildBlogGenerationPrompt, DEFAULT_COVER_IMAGE } from "./blogContract.js";
+import { extractBlockNames } from "./blogBlocks.js";
 
 export const BLOG_ARTICLE_MAX_OUTPUT_TOKENS = 24576;
 
@@ -95,6 +96,7 @@ export interface BlogDraft {
   wordCountEn: number;
   qualityIssues: string[];
   removedInternalLinks: string[];
+  blockTypes: string[];
   researchSources: { title: string; url: string; host: string }[];
   researchQueries: string[];
 }
@@ -152,22 +154,74 @@ async function getAdminSetting(key: string): Promise<string | undefined> {
   }
 }
 
-async function loadLinkAllowlist(): Promise<InternalLinkOption[]> {
+interface BlogContext {
+  allowlist: InternalLinkOption[];
+  recentBlockTypes: string[];
+}
+
+const RECENT_DRAFTS_FOR_BLOCK_MEMORY = 4;
+
+function createdAtMillis(data: Record<string, unknown>): number {
+  const value = data.createdAt;
+  if (typeof value === "number") return value;
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (value && typeof value === "object" && "toMillis" in value) {
+    const toMillis = (value as { toMillis?: unknown }).toMillis;
+    if (typeof toMillis === "function") return Number(toMillis.call(value));
+  }
+  return 0;
+}
+
+/**
+ * Published posts for the internal-link allowlist + the block types used by the
+ * most recent drafts, so the next draft is told not to repeat them.
+ */
+async function loadBlogContext(): Promise<BlogContext> {
   try {
     const snap = await getFirestore().collection("blogs").limit(200).get();
-    const posts: LinkablePost[] = snap.docs
-      .map((doc) => doc.data())
-      .filter((post) => post.status === "Published")
-      .map((post) => ({
-        slugEs: post.slugEs,
-        slugEn: post.slugEn,
-        titleEs: post.titleEs,
-        titleEn: post.titleEn,
-      }));
-    return buildInternalLinkAllowlist(posts);
+    const posts: LinkablePost[] = [];
+    const entries: Array<{ millis: number; data: Record<string, unknown> }> = [];
+    for (const doc of snap.docs) {
+      const data = (doc.data() ?? {}) as Record<string, unknown>;
+      entries.push({ millis: createdAtMillis(data), data });
+      if (data.status !== "Published") continue;
+      const post: LinkablePost = {};
+      if (typeof data.slugEs === "string") post.slugEs = data.slugEs;
+      if (typeof data.slugEn === "string") post.slugEn = data.slugEn;
+      if (typeof data.titleEs === "string") post.titleEs = data.titleEs;
+      if (typeof data.titleEn === "string") post.titleEn = data.titleEn;
+      posts.push(post);
+    }
+
+    const recent = [...entries]
+      .sort((a, b) => b.millis - a.millis)
+      .slice(0, RECENT_DRAFTS_FOR_BLOCK_MEMORY);
+    const recentNames = new Set<string>();
+    for (const entry of recent) {
+      const stored = entry.data.blockTypes;
+      if (Array.isArray(stored)) {
+        for (const name of stored) {
+          if (typeof name === "string" && name) recentNames.add(name);
+        }
+        continue;
+      }
+      for (const key of ["contentEs", "contentEn"]) {
+        const markdown = entry.data[key];
+        if (typeof markdown !== "string") continue;
+        for (const name of extractBlockNames(markdown)) recentNames.add(name);
+      }
+    }
+
+    return {
+      allowlist: buildInternalLinkAllowlist(posts),
+      recentBlockTypes: [...recentNames],
+    };
   } catch (err) {
-    console.warn("[blogMachine] could not load published posts for link allowlist:", err);
-    return buildInternalLinkAllowlist([]);
+    console.warn("[blogMachine] could not load blog context (link allowlist / block memory):", err);
+    return { allowlist: buildInternalLinkAllowlist([]), recentBlockTypes: [] };
   }
 }
 
@@ -183,8 +237,8 @@ export async function runBlogMachine(input: BlogMachineInput): Promise<BlogDraft
   const provider = input.provider ?? "blog-machine";
   const primaryLang = input.primaryLang === "en" ? "en" : "es";
 
-  // 1. Real internal-link allowlist — published posts + static site paths.
-  const allowlist = await loadLinkAllowlist();
+  // 1. Real internal-link allowlist + recent block types to avoid.
+  const { allowlist, recentBlockTypes } = await loadBlogContext();
   const internalLinkPrompt = renderInternalLinkPrompt(allowlist);
 
   // 2. Live research grounding (the model's own recall is the fabrication risk).
@@ -213,6 +267,7 @@ export async function runBlogMachine(input: BlogMachineInput): Promise<BlogDraft
     sourcesRule,
     researchSection,
     internalLinkPrompt,
+    avoidBlockNames: recentBlockTypes,
     ...(verifiedDataBlock ? { verifiedDataBlock } : {}),
     ...(input.extraRules ? { extraRules: input.extraRules } : {}),
   });
@@ -362,12 +417,16 @@ ${markdown}`,
   contentEn = enLinks.markdown;
 
   const allowlistPaths = allowlist.map((option) => option.url);
-  const esAudit = auditArticle(contentEs, { allowedInternalPaths: allowlistPaths, expectImageSlots: true });
-  const enAudit = auditArticle(contentEn, { allowedInternalPaths: allowlistPaths, expectImageSlots: true });
+  const esAudit = auditArticle(contentEs, { allowedInternalPaths: allowlistPaths, expectImageSlots: true, expectBlocks: true });
+  const enAudit = auditArticle(contentEn, { allowedInternalPaths: allowlistPaths, expectImageSlots: true, expectBlocks: true });
   const qualityIssues = [
     ...esAudit.violations.map((violation) => `es ${violation}`),
     ...enAudit.violations.map((violation) => `en ${violation}`),
   ];
+  const blockTypes: string[] = [];
+  for (const name of [...extractBlockNames(contentEs), ...extractBlockNames(contentEn)]) {
+    if (!blockTypes.includes(name)) blockTypes.push(name);
+  }
 
   // 8. Unique stock images: cover + two body photos, reserved sequentially so
   // slot 2 cannot repeat slot 1 or any published photo.
@@ -426,6 +485,7 @@ ${markdown}`,
     wordCountEn: enAudit.words,
     qualityIssues,
     removedInternalLinks,
+    blockTypes,
     researchSources: research.sources.map((s) => ({ title: s.title, url: s.url, host: s.host })),
     researchQueries: research.queries,
   };
@@ -460,6 +520,7 @@ export async function saveBlogDraft(
     wordCountEn: draft.wordCountEn,
     qualityIssues: draft.qualityIssues,
     removedInternalLinks: draft.removedInternalLinks,
+    blockTypes: draft.blockTypes,
     author: "Guia Negocios Team",
     authorAvatar: "/images/team-avatar.webp",
     language: "es",
