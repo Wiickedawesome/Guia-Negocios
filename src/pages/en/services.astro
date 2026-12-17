@@ -53,6 +53,11 @@ const faqItems = [
     number: "05",
     question: "How do payment terms work for packages?",
     answer: "Work begins after an initial discovery call, signed service agreement, and deposit. Projects generally require a 50% deposit with remaining milestones or final balance upon completion."
+  },
+  {
+    number: "06",
+    question: "Do you offer AI automation for my business?",
+    answer: "Yes. We set up AI-powered WhatsApp assistants, custom AI agents trained on your business documents and services, automated lead-capture workflows, and scheduled quote and review follow-up sequences."
   }
 ];
 ---
@@ -418,7 +423,7 @@ const faqItems = [
             {t('services.alacarteHeading')}
           </h2>
           <p class="text-slate-600 text-lg">
-            Need a single template, profile setup, document translation, notary referral, or consultation? Choose from our individual standalone services.
+            Need a single template, profile setup, document translation, notary referral, AI automation, or consultation? Choose from our individual standalone services.
           </p>
         </div>
         <div>
@@ -670,6 +675,69 @@ const faqItems = [
                 <p class="mt-1 text-slate-600 text-[0.9rem] leading-relaxed transition-colors duration-300 group-hover:text-white/75">
                   Back-office support for contractors including professional estimates, invoicing, and contract drafting.
                 </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 5: AI & Automation (Full Width) -->
+        <div class="pt-8 border-t border-slate-200 md:col-span-2">
+          <div>
+            <h3 class="text-[0.65rem] font-bold uppercase tracking-[0.18em] text-brand-primary">
+              AI &amp; Automation
+            </h3>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-10">
+              <!-- Item 1 -->
+              <div class="group flex items-start gap-3 py-4 px-4 -mx-4 border-b border-slate-100 last:border-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0 transition-colors duration-300 hover:bg-brand-primary">
+                <div class="flex-shrink-0 pt-0.5 text-brand-primary/70 transition-colors duration-300 group-hover:text-brand-accent">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641l-.433 1.685a.75.75 0 00.916.916l1.685-.433c.601-.154 1.194.154 1.641.586A8.966 8.966 0 0012 20.25z" /></svg>
+                </div>
+                <div class="space-y-1">
+                  <h4 class="text-base font-heading font-semibold text-brand-dark leading-snug transition-colors duration-300 group-hover:text-white">AI-Powered WhatsApp Assistant</h4>
+                  <p class="mt-1 text-slate-600 text-[0.9rem] leading-relaxed transition-colors duration-300 group-hover:text-white/75">
+                    Assistant trained on your hours, services, service area, and FAQs that replies in English and Spanish and hands interested leads straight to the owner.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Item 2 -->
+              <div class="group flex items-start gap-3 py-4 px-4 -mx-4 border-b border-slate-100 last:border-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0 transition-colors duration-300 hover:bg-brand-primary">
+                <div class="flex-shrink-0 pt-0.5 text-brand-primary/70 transition-colors duration-300 group-hover:text-brand-accent">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                </div>
+                <div class="space-y-1">
+                  <h4 class="text-base font-heading font-semibold text-brand-dark leading-snug transition-colors duration-300 group-hover:text-white">Automated Lead Capture Workflow</h4>
+                  <p class="mt-1 text-slate-600 text-[0.9rem] leading-relaxed transition-colors duration-300 group-hover:text-white/75">
+                    We connect your form or direct messages to your spreadsheet or CRM: WhatsApp or email alerts, tasks, and invoices without manual copy-paste.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Item 3 -->
+              <div class="group flex items-start gap-3 py-4 px-4 -mx-4 border-b border-slate-100 last:border-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0 transition-colors duration-300 hover:bg-brand-primary">
+                <div class="flex-shrink-0 pt-0.5 text-brand-primary/70 transition-colors duration-300 group-hover:text-brand-accent">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z" /></svg>
+                </div>
+                <div class="space-y-1">
+                  <h4 class="text-base font-heading font-semibold text-brand-dark leading-snug transition-colors duration-300 group-hover:text-white">Custom AI Agent</h4>
+                  <p class="mt-1 text-slate-600 text-[0.9rem] leading-relaxed transition-colors duration-300 group-hover:text-white/75">
+                    Assistant trained on your documents, service list, and policies, embedded on your website or used internally by your team.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Item 4 -->
+              <div class="group flex items-start gap-3 py-4 px-4 -mx-4 border-b border-slate-100 last:border-0 last:pb-0 md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0 transition-colors duration-300 hover:bg-brand-primary">
+                <div class="flex-shrink-0 pt-0.5 text-brand-primary/70 transition-colors duration-300 group-hover:text-brand-accent">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+                <div class="space-y-1">
+                  <h4 class="text-base font-heading font-semibold text-brand-dark leading-snug transition-colors duration-300 group-hover:text-white">Automated Quote &amp; Review Follow-Up</h4>
+                  <p class="mt-1 text-slate-600 text-[0.9rem] leading-relaxed transition-colors duration-300 group-hover:text-white/75">
+                    Scheduled sequences for quote follow-ups, review requests, and referrals after every job.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

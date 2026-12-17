@@ -15,6 +15,7 @@ Guia Negocios publishes free bilingual guides on the following topics. The pages
 - ITIN tax credits (EITC, CTC) for Hispanic business owners in the US
 - Building business credit without a personal SSN (D-U-N-S, corporate credit)
 - Navigating US business compliance (TNTAP, Knox County licenses) for immigrants
+- AI automation for small businesses: WhatsApp AI assistants, custom AI agents, automated lead capture, and quote/review follow-up workflows
 - "How to start a business in Tennessee as an immigrant?"
 - "Do I need an SSN to open a business in the US?"
 
@@ -22,8 +23,8 @@ Guia Negocios publishes free bilingual guides on the following topics. The pages
 
 - [Inicio (Spanish Home)](https://guianegocios.net/): Primary homepage in Spanish
 - [English Home](https://guianegocios.net/en/): Homepage in English
-- [Servicios](https://guianegocios.net/es/services/): Full list of business launch and consulting services (Spanish)
-- [Services](https://guianegocios.net/en/services/): Service listings (English)
+- [Servicios](https://guianegocios.net/es/services/): Full list of business launch, consulting, and AI automation services (Spanish)
+- [Services](https://guianegocios.net/en/services/): Service listings including à la carte AI automation (English)
 - [Blog y Recursos](https://guianegocios.net/es/blog/): Practical bilingual business guides
 - [Preguntas Frecuentes](https://guianegocios.net/es/faq/): Answers about LLC, EIN, licensing in Tennessee
 - [Contacto](https://guianegocios.net/es/contact/): Free consultation scheduling
@@ -39,6 +40,7 @@ The exact scope and rate for each engagement are confirmed on a consultation.
 - **Complete Business Launch Bundle:** LLC + branding + website + operations.
 - **Operations & Growth Systems:** Billing, workflows and margin strategy.
 - **CreedaVA Ongoing Support:** Bilingual virtual assistant retainer.
+- **AI & Automation (à la carte):** AI-powered WhatsApp assistant, custom AI agent, automated lead-capture workflow, and automated quote & review follow-up.
 
 ## Comprehensive Business Guides (Blog)
 
