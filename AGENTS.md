@@ -32,6 +32,14 @@ Full documentation: https://docs.astro.build
 - **New pages:** copy the left-aligned 7xl hero from that doc, render `<Header slot="header" />` and
   `<Footer slot="footer" />`, keep the 32px gutter, and ship both locales together. If the slug differs
   between locales, pass `altPath` to `<Header>` as well as `<BaseLayout>` — the header does not inherit it.
+- **Blog listing paginates at 10/page, statically.** Page 1 is `/es/blog/` + `/en/blog/`; deeper pages
+  are `src/pages/{es,en}/blog/page/[page].astro` (`BLOG_PAGE_SIZE` in `src/utils/blog.ts`), excluded from
+  the sitemap and 404 beyond the last page. Both locales render the one shared `src/components/blog/BlogListing.astro`
+  (+ `BlogCard`, `BlogPagination`) from a build-time JSON index — no Firestore fetch at runtime; do not
+  re-add the old client hydration. Filtering (category chips + search) runs client-side over that index
+  and hides pagination while active. Every post should carry a `category` key (`llc`, `impuestos`,
+  `licencias`, `contabilidad`, `banca-credito`, `marketing`, `primeros-pasos` — `functions/src/blogCategories.ts`);
+  a post without one falls back to its first keyword badge. See `docs/02` and `docs/06` (2026-12-17).
 - **`main` is the deploy source.** CI (`.github/workflows/firebase-hosting-merge.yml`) deploys hosting on push to `main`. A manual `npx firebase deploy --only hosting` deploys whatever branch is checked out, which is how production once ran a redesign branch that `main` did not contain — merged and resolved 2026-11-06. Keep `main` the source of truth; do not hand-deploy a side branch to production.
 - **Locales:** Spanish home is served at `/`; Spanish **subpages** live under `/es/*` (e.g.
   `/es/services/`, `/es/faq/`), English under `/en/*`. Only `/es` and `/es/` themselves 301 to `/`,

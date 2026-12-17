@@ -836,3 +836,16 @@ tn.gov and left untouched.
   `docs/audits/alert-review-2026-12-17.md`.
 - **Deploy:** Hosting CI run `50142680474` for `7b0ddfc` **success**; tree clean,
   `HEAD == origin/main`. Functions unchanged this session.
+
+### Later 2026-12-17 — blog listing rebuilt (pagination + category filter, `171ff45`)
+
+- 10-per-page static pagination (`/es|en/blog/` + `/es|en/blog/page/N/`, `BLOG_PAGE_SIZE` in
+  `src/utils/blog.ts`, `/page/N/` excluded from the sitemap, out-of-range 404). Shared
+  `src/components/blog/{BlogListing,BlogCard,BlogPagination}.astro` replace the duplicated locale pages.
+- `blogs.category` (`llc`, `impuestos`, `licencias`, `contabilidad`, `banca-credito`, `marketing`,
+  `primeros-pasos`) backfilled on all 13 published docs, selectable in the admin editor, requested
+  by the blog machine. Category chips + search run client-side over a build-time JSON index
+  (`?cat=&q=`), Firestore client hydration removed (stored-XSS sink).
+- **Verified live:** 10 cards on both listings, page 2 = 3 cards (200), page 3 = 404, sitemap 46 URLs
+  without `/blog/page/`, smoke **36/36**; CI run `50164137745` success; functions redeployed 21:41Z.
+  Detail: `docs/06-troubleshooting-and-decision-logs.md` (2026-12-17), `docs/02`, `docs/04`.
