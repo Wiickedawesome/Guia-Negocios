@@ -151,6 +151,10 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
             <p class="font-semibold text-amber-800 mb-1">Quality issues</p>
             <ul id="quality-report-issues" class="list-disc pl-4 space-y-1 text-amber-800"></ul>
           </div>
+          <div id="quality-report-repairs-wrap" class="hidden">
+            <p class="font-semibold text-slate-700 mb-1">Auto-repaired at generation</p>
+            <ul id="quality-report-repairs" class="list-disc pl-4 space-y-1 text-slate-600"></ul>
+          </div>
           <div id="quality-report-removed-wrap" class="hidden">
             <p class="font-semibold text-slate-700 mb-1">Removed internal links</p>
             <ul id="quality-report-removed" class="list-disc pl-4 space-y-1 text-slate-600 font-mono break-all"></ul>
@@ -426,12 +430,13 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
       if (!panel) return;
 
       const issues: string[] = Array.isArray(data.qualityIssues) ? data.qualityIssues : [];
+      const autoRepairs: string[] = Array.isArray(data.autoRepairs) ? data.autoRepairs : [];
       const removedLinks: string[] = Array.isArray(data.removedInternalLinks) ? data.removedInternalLinks : [];
       const sources: Array<{ title?: string; url?: string }> = Array.isArray(data.researchSources) ? data.researchSources : [];
       const wordCountEs = Number(data.wordCountEs) || 0;
       const wordCountEn = Number(data.wordCountEn) || 0;
       const hasReport = Boolean(
-        issues.length || removedLinks.length || sources.length || wordCountEs || wordCountEn || data.targetKeyword
+        issues.length || autoRepairs.length || removedLinks.length || sources.length || wordCountEs || wordCountEn || data.targetKeyword
       );
       panel.classList.toggle('hidden', !hasReport);
       if (!hasReport) return;
@@ -469,6 +474,18 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
             issueList.append(item);
           }
         }
+      }
+
+      const repairsList = document.getElementById('quality-report-repairs');
+      const repairsWrap = document.getElementById('quality-report-repairs-wrap');
+      if (repairsList && repairsWrap) {
+        repairsList.replaceChildren();
+        for (const repair of autoRepairs) {
+          const item = document.createElement('li');
+          item.textContent = repair;
+          repairsList.append(item);
+        }
+        repairsWrap.classList.toggle('hidden', autoRepairs.length === 0);
       }
 
       const removedList = document.getElementById('quality-report-removed');

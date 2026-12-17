@@ -1,12 +1,16 @@
 import {
+  ASCII_GLYPHS,
   BLOCK_CLOSE,
   BLOCK_OPEN,
   MAX_BLOCKS_PER_ARTICLE,
   MIN_BLOCK_FAMILIES,
   MIN_BLOCKS_PER_ARTICLE,
   findBlockSpec,
+  isSourcesHeading,
   parseBlockDirective,
 } from './blogBlocks.js';
+
+export { isSourcesHeading };
 
 /**
  * Article quality gate.
@@ -106,30 +110,15 @@ export interface ArticleAudit {
 /**
  * Words that mark an H2 as the official-sources block, in either language.
  *
- * This is THE definition — the repair and repair-verification scripts import it
- * from the compiled module rather than keeping their own copies, because three
- * different narrow regexes is exactly how three posts ended up with two sources
- * sections each ("Official Resources" was invisible to a matcher that only knew
- * the word "sources").
- *
- * "Trade Reference Verification" must NOT match, so a bare "reference" is not
- * enough: English needs the qualifier, Spanish uses unambiguous nouns.
+ * The definition lives in `blogBlocks.ts` so the repair pass and the gate use
+ * the same heading matcher; `contentQuality` re-exports it for scripts.
  */
-export function isSourcesHeading(line: string): boolean {
-  if (!/^##\s+/.test(line)) return false;
-  const text = line.replace(/^##\s+/, '').toLowerCase();
-  if (/\b(fuentes|referencias)\b/.test(text)) return true;
-  if (/(official|authoritative)\s+(sources?|references?|resources?)/.test(text)) return true;
-  if (/recursos?\s+oficiales/.test(text)) return true;
-  return /^(sources?|references?|resources?)\b/.test(text);
-}
-
 const H2_HEADING = /^##\s+/;
 const H1_HEADING = /^#\s+\S/;
 const FENCE = /^\s*```/;
 
 /** Box-drawing and arrow glyphs. Outside a fence these render as junk paragraphs. */
-const ASCII_ART = /[├└│┌┐┘┬┴┼─►←↑↓]/;
+const ASCII_ART = ASCII_GLYPHS;
 
 /**
  * A raw HTML block at the start of a line. Blog bodies are markdown: the site's
@@ -321,6 +310,7 @@ export function auditArticle(
   const blockNames: string[] = [];
   let openBlock: { name: string; title: string; line: number; body: string[] } | null = null;
   let blockInCodeFence = false;
+  let inSourcesSection = false;
   let lastBlockCloseLine = -1;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -329,6 +319,7 @@ export function auditArticle(
       continue;
     }
     if (blockInCodeFence) continue;
+    if (H2_HEADING.test(line)) inSourcesSection = isSourcesHeading(line);
     if (openBlock) {
       if (BLOCK_CLOSE.test(line)) {
         const parsed = parseBlockDirective(openBlock.name, openBlock.title, openBlock.body);
@@ -345,6 +336,9 @@ export function auditArticle(
     }
     const openMatch = line.match(BLOCK_OPEN);
     if (openMatch) {
+      if (inSourcesSection) {
+        violations.push(`visual block :::${openMatch[1] ?? ''} inside the official-sources section (line ${i + 1}); the sources list must stay a plain markdown list`);
+      }
       if (lastBlockCloseLine >= 0) {
         const between = lines.slice(lastBlockCloseLine + 1, i);
         const hasProse = between.some((betweenLine) => {

@@ -112,6 +112,7 @@ Fields inside a row are separated by \` | \`. Write plain text only — never HT
 ${catalog}
 BLOCK RULES:
 - Use ${MIN_BLOCKS_PER_ARTICLE}-${MAX_BLOCKS_PER_ARTICLE} blocks per article. Every block must be a DIFFERENT type (max 1 of each type per article), drawn from at least ${MIN_BLOCK_FAMILIES} different families.
+- Never place a \`:::\` block inside the official-sources section. Every post's official-sources H2 is the ONE fixed section: plain markdown bullet links in the same format on every article.
 - Never place two \`:::\` blocks back to back or with only a heading between them; separate every pair of blocks with at least one prose paragraph, and never place a block immediately before or after an image or a table.
 - Every data block (stat-row, stat-hero, bar-compare, before-after, fee-breakdown) must carry a real source in its source field. If you cannot source a figure, do not use the block — write prose instead.
 - Only use icon names from this list in \`icon-strip\`: ${ICON_NAMES.join(', ')}.
@@ -183,6 +184,10 @@ E. CALLOUT — the single most consequential warning in the article. ONE per art
 > **Atención:** operar sin la licencia del condado expone al negocio al impuesto adeudado más la sanción correspondiente. Fuente: <organización> — <URL>.
 
 F. HORIZONTAL RULE — a single "---" after the opening hook, and nowhere else.
+
+OFFICIAL-SOURCES SECTION — FIXED FORMAT (every article, no exceptions):
+- The last H2 is a plain markdown bullet list: one bullet per source in the form \`- **Name:** short description — https://url\` (or \`- **Nombre:** descripción breve — https://url\` in Spanish).
+- Never use a \`:::source-card\` block, a table, a callout or any other visual inside this section. It must look identical on every post, so the reader always finds sources in the same place and shape.
 
 ARTICLE LENGTH & DEPTH:
 - ${WORD_MIN}-${WORD_MAX} words per language version.

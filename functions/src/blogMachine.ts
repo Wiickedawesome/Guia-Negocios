@@ -45,7 +45,7 @@ import {
   type LinkablePost,
 } from "./internalLinks.js";
 import { buildBlogGenerationPrompt, DEFAULT_COVER_IMAGE } from "./blogContract.js";
-import { extractBlockNames } from "./blogBlocks.js";
+import { extractBlockNames, repairBlogBlocks } from "./blogBlocks.js";
 
 export const BLOG_ARTICLE_MAX_OUTPUT_TOKENS = 24576;
 
@@ -97,6 +97,7 @@ export interface BlogDraft {
   qualityIssues: string[];
   removedInternalLinks: string[];
   blockTypes: string[];
+  autoRepairs: string[];
   researchSources: { title: string; url: string; host: string }[];
   researchQueries: string[];
 }
@@ -409,7 +410,17 @@ ${markdown}`,
     throw new Error(`blogMachine: a language version came back empty for "${topic}".`);
   }
 
-  // 7. Repair invented internal links, then measure with the one quality gate.
+  // 7. Repair malformed visual blocks / ASCII fences, repair invented internal
+  // links, then measure with the one quality gate.
+  const esRepair = repairBlogBlocks(contentEs);
+  const enRepair = repairBlogBlocks(contentEn);
+  contentEs = esRepair.markdown;
+  contentEn = enRepair.markdown;
+  const autoRepairs = [
+    ...esRepair.repairs.map((repair) => `es ${repair}`),
+    ...enRepair.repairs.map((repair) => `en ${repair}`),
+  ];
+
   const esLinks = repairInternalLinks(contentEs, allowlist);
   const enLinks = repairInternalLinks(contentEn, allowlist);
   const removedInternalLinks = [...esLinks.unwrapped, ...enLinks.unwrapped];
@@ -486,6 +497,7 @@ ${markdown}`,
     qualityIssues,
     removedInternalLinks,
     blockTypes,
+    autoRepairs,
     researchSources: research.sources.map((s) => ({ title: s.title, url: s.url, host: s.host })),
     researchQueries: research.queries,
   };
@@ -521,6 +533,7 @@ export async function saveBlogDraft(
     qualityIssues: draft.qualityIssues,
     removedInternalLinks: draft.removedInternalLinks,
     blockTypes: draft.blockTypes,
+    autoRepairs: draft.autoRepairs,
     author: "Guia Negocios Team",
     authorAvatar: "/images/team-avatar.webp",
     language: "es",

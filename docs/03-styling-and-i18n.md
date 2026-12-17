@@ -253,6 +253,19 @@ drafts' `blockTypes` are passed as a DO NOT REPEAT list, and `contentQuality.aud
 callout toward the one-callout limit. Unknown blocks, bad row counts, bad field counts and bad
 enums are quality violations.
 
+**The official-sources section is the one fixed block.** Its last H2 is always a plain markdown
+bullet list (`- **Name:** description — https://url`); no `:::` block, table or callout may
+appear inside it. The gate reports any block there, and the prompt states the format explicitly
+so every post's sources section looks identical.
+
+**Preventable defects are repaired before the audit.** `repairBlogBlocks()` runs on every
+generated body first: ASCII/box-drawing code fences are removed, a `:::` block inside the
+sources section becomes a plain markdown list, a bare-row `:::callout` gets a tone (from a
+`[trap]`-style title or `info`), an unknown or malformed block is unwrapped to prose, and extra
+callouts are unwrapped so at most one survives. Every fix is recorded in `autoRepairs` on the
+draft and shown in the editor's Draft Quality Report, while `qualityIssues` keeps only the
+violations that genuinely remain.
+
 **This is enforced, not advisory.** `contentQuality.ts` flags `HTML_BLOCK` (any line starting
 with a real block tag), `fencedArt`, visual-block violations, and more than one callout or `---`.
 Every blog surface reads the one contract in `functions/src/blogContract.ts` (the server blog

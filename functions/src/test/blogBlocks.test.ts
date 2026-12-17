@@ -6,6 +6,7 @@ import {
   extractBlockNames,
   findBlockSpec,
   parseBlockDirective,
+  repairBlogBlocks,
 } from '../blogBlocks.js';
 import { renderBlogBlock } from '../blogBlocksHtml.js';
 import { auditArticle, WORD_MIN } from '../contentQuality.js';
@@ -219,3 +220,114 @@ test('visual-block prompt carries the catalog and the avoid list', () => {
   assert.ok(prompt.includes('DO NOT REPEAT'));
   assert.ok(prompt.includes('stat-row, timeline'));
 });
+
+test('REGRESSION: repair removes ASCII code fences and records the fix', () => {
+  const markdown = [
+    'Intro paragraph.',
+    '```',
+    'Architecture:',
+    '├── Primary Category',
+    '└── Hours',
+    '```',
+    'After paragraph.',
+  ].join('\n');
+  const { markdown: repaired, repairs } = repairBlogBlocks(markdown);
+  assert.ok(!repaired.includes('├'));
+  assert.ok(!repaired.includes('```'));
+  assert.ok(repaired.includes('Intro paragraph.'));
+  assert.ok(repaired.includes('After paragraph.'));
+  assert.ok(repairs.some((note) => note.includes('ASCII diagram')));
+});
+
+test('REGRESSION: repair gives a bare-row callout its tone (from the title)', () => {
+  const markdown = [
+    ':::callout[trap]',
+    'Do not stuff keywords into the business title.',
+    'Keep the legal name on signage.',
+    ':::',
+  ].join('\n');
+  const { markdown: repaired, repairs } = repairBlogBlocks(markdown);
+  assert.ok(repaired.includes(':::callout'));
+  assert.ok(!repaired.includes('[trap]'));
+  assert.ok(repaired.includes('trap | Do not stuff keywords into the business title.'));
+  assert.deepEqual(auditArticle(repaired).violations.filter((v) => v.includes('callout')), []);
+  assert.ok(repairs.some((note) => note.includes('tone')));
+});
+
+test('REGRESSION: repair drops a second callout when a blockquote callout exists', () => {
+  const markdown = [
+    '> **Warning:** first callout.',
+    '',
+    ':::callout[warning]',
+    'warning | second callout.',
+    ':::',
+  ].join('\n');
+  const { markdown: repaired, repairs } = repairBlogBlocks(markdown);
+  assert.ok(repaired.includes('> **Warning:** first callout.'));
+  assert.ok(!repaired.includes(':::callout'));
+  assert.ok(repaired.includes('warning | second callout.'));
+  assert.ok(repairs.some((note) => note.includes('extra :::callout')));
+});
+
+test('REGRESSION: repair flattens a source-card inside the official-sources section to bullets', () => {
+  const markdown = [
+    '## Deprecated section',
+    '',
+    ':::source-card',
+    'IRS | https://www.irs.gov',
+    'SBA | https://www.sba.gov',
+    ':::',
+    '',
+    '## Fuentes Oficiales y Recursos Consultados',
+    '',
+    ':::source-card[Recursos oficiales]',
+    'IRS | https://www.irs.gov',
+    'SBA | https://www.sba.gov',
+    ':::',
+  ].join('\n');
+  const { markdown: repaired, repairs } = repairBlogBlocks(markdown);
+  assert.ok(repaired.includes('## Deprecated section\n\n:::source-card'));
+  const tail = repaired.slice(repaired.indexOf('## Fuentes Oficiales'));
+  assert.ok(!tail.includes(':::'));
+  assert.ok(tail.includes('- [IRS](https://www.irs.gov)'));
+  assert.ok(repairs.some((note) => note.includes('official-sources section')));
+});
+
+test('repair unwraps unknown and malformed blocks and keeps valid ones', () => {
+  const markdown = [
+    ':::invented',
+    'some prose',
+    ':::',
+    '',
+    ':::bar-compare',
+    '150 | wrong | tn.gov',
+    '40 | ok | tn.gov',
+    ':::',
+    '',
+    ':::steps',
+    'Step one | First detail.',
+    'Step two | Second detail.',
+    ':::',
+  ].join('\n');
+  const { markdown: repaired, repairs } = repairBlogBlocks(markdown);
+  assert.ok(!repaired.includes(':::invented'));
+  assert.ok(repaired.includes('some prose'));
+  assert.ok(!repaired.includes(':::bar-compare'));
+  assert.ok(repaired.includes(':::steps'));
+  assert.ok(repairs.some((note) => note.includes('unknown visual block')));
+  assert.ok(repairs.some((note) => note.includes('malformed')));
+});
+
+test('quality gate rejects a visual block inside the official-sources section', () => {
+  const markdown = [
+    ...VALID_BLOCKS.map((entry) => entry.block),
+    '## Fuentes Oficiales y Recursos Consultados',
+    '',
+    ':::source-card',
+    'IRS | https://www.irs.gov',
+    ':::',
+  ].join('\n\n');
+  const audit = auditArticle(markdown, { expectImageSlots: true, expectBlocks: true });
+  assert.ok(audit.violations.some((v) => v.includes('inside the official-sources section')));
+});
+

@@ -42,6 +42,7 @@ Each document in the `blogs` collection represents a bilingual blog article.
 | `researchSources` / `researchQueries` | `array` | Live sources the draft was written from, so a reviewer can verify claims |
 | `removedInternalLinks` | `array<string>` | Invented internal paths unwrapped during generation |
 | `blockTypes` | `array<string>` | Visual block types the draft used; the blog machine passes the last 4 drafts' types to the prompt as a DO NOT REPEAT list |
+| `autoRepairs` | `array<string>` | Deterministic fixes applied before the audit (ASCII code fences removed, malformed blocks unwrapped, sources-section blocks flattened to a plain list) |
 | `views` | `number` | Real-time page view counter |
 | `targetKeyword` | `string` | Primary SEO target keyword for the post |
 | `language` | `string` | Source language of the draft (`"es"` etc.) |

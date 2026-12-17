@@ -20,6 +20,9 @@ export type IconName = (typeof ICON_NAMES)[number];
 
 export const CALLOUT_TONES = ['info', 'tip', 'warning', 'trap', 'law'] as const;
 
+/** Box-drawing and arrow glyphs. Rendered as junk paragraphs anywhere outside a fence. */
+export const ASCII_GLYPHS = /[├└│┌┐┘┬┴┼─►←↑↓]/;
+
 /** Opening fence: `:::block-name` or `:::block-name[Optional title]`. */
 export const BLOCK_OPEN = /^\s*:::([a-z][a-z0-9-]*)(?:\[([^\]]*)\])?\s*$/;
 /** Closing fence: a bare `:::`. */
@@ -187,6 +190,23 @@ export function isIconName(name: string): name is IconName {
   return (ICON_NAMES as readonly string[]).includes(name);
 }
 
+/**
+ * Words that mark an H2 as the official-sources block, in either language.
+ *
+ * This is THE definition — the renderer, blog machine and repair scripts
+ * import it from here (contentQuality re-exports it) rather than keeping
+ * their own copies, because three different narrow regexes is exactly how
+ * three posts ended up with two sources sections each.
+ */
+export function isSourcesHeading(line: string): boolean {
+  if (!/^##\s+/.test(line)) return false;
+  const text = line.replace(/^##\s+/, '').toLowerCase();
+  if (/\b(fuentes|referencias)\b/.test(text)) return true;
+  if (/(official|authoritative)\s+(sources?|references?|resources?)/.test(text)) return true;
+  if (/recursos?\s+oficiales/.test(text)) return true;
+  return /^(sources?|references?|resources?)\b/.test(text);
+}
+
 export interface ParsedBlock {
   name: string;
   title: string;
@@ -291,4 +311,177 @@ export function extractBlockNames(markdown: string): string[] {
     }
   }
   return names;
+}
+
+export interface BlogBlockRepair {
+  markdown: string;
+  /** Human-readable notes describing every automatic fix applied. */
+  repairs: string[];
+}
+
+const FENCE_MARKER = /^\s*```/;
+
+/**
+ * Deterministic repair pass for generated markdown, run before the quality
+ * audit so a draft is saved clean instead of carrying preventable defects:
+ *
+ * - a fenced block containing ASCII/box-drawing art is removed (bodies are
+ *   markdown, never typewriter art);
+ * - a `:::` block inside the official-sources section becomes a plain markdown
+ *   bullet list, so the sources section looks identical on every post;
+ * - a callout whose rows omit the `tone |` prefix gets a tone (taken from a
+ *   title like `[trap]` or defaulting to `info`);
+ * - an unknown or otherwise malformed `:::` block is unwrapped to plain prose;
+ * - any callout beyond the first (blockquote or `:::callout`) is unwrapped so
+ *   at most one callout survives.
+ */
+export function repairBlogBlocks(markdown: string): BlogBlockRepair {
+  const lines = String(markdown ?? '').split('\n');
+  const out: string[] = [];
+  const repairs: string[] = [];
+  let inSources = false;
+  let keptCallout = false;
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+    const trimmed = line.trim();
+
+    // Fenced code: drop blocks that contain ASCII art; keep anything else.
+    if (FENCE_MARKER.test(line)) {
+      let j = i + 1;
+      let closed = false;
+      while (j < lines.length) {
+        if (FENCE_MARKER.test(lines[j] ?? '')) {
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      const bodyLines = lines.slice(i + 1, closed ? j : lines.length);
+      if (bodyLines.some((entry) => ASCII_GLYPHS.test(entry))) {
+        repairs.push(`removed a ${bodyLines.length}-line ASCII diagram inside a code fence (line ${i + 1})`);
+        i = closed ? j + 1 : lines.length;
+        continue;
+      }
+      const end = closed ? j : lines.length - 1;
+      for (let k = i; k <= end; k += 1) out.push(lines[k] ?? '');
+      i = end + 1;
+      continue;
+    }
+
+    // Track whether we are inside the official-sources section.
+    if (/^##\s+/.test(line)) {
+      inSources = isSourcesHeading(line);
+      out.push(line);
+      i += 1;
+      continue;
+    }
+
+    // A blockquote callout already satisfies the one-callout budget.
+    if (trimmed.startsWith('>')) {
+      keptCallout = true;
+      out.push(line);
+      i += 1;
+      continue;
+    }
+
+    const open = trimmed.match(BLOCK_OPEN);
+    if (!open) {
+      out.push(line);
+      i += 1;
+      continue;
+    }
+
+    const name = open[1] ?? '';
+    const title = open[2] ?? '';
+    let j = i + 1;
+    let closed = false;
+    while (j < lines.length) {
+      if (BLOCK_CLOSE.test(lines[j] ?? '')) {
+        closed = true;
+        break;
+      }
+      j += 1;
+    }
+    const bodyLines = lines.slice(i + 1, closed ? j : lines.length);
+    const rows = bodyLines.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+
+    const unwrap = (): void => {
+      rows.forEach((row) => out.push(row));
+    };
+    const nextIndex = closed ? j + 1 : lines.length;
+
+    const spec = findBlockSpec(name);
+    if (!spec) {
+      repairs.push(`unwrapped unknown visual block :::${name} (line ${i + 1})`);
+      unwrap();
+      i = nextIndex;
+      continue;
+    }
+
+    // Official-sources section: fixed plain markdown list, never a block.
+    if (inSources) {
+      if (name === 'source-card') {
+        rows.forEach((row) => {
+          const parts = row.split('|').map((part) => part.trim());
+          const label = parts[0] ?? '';
+          const url = parts[1] ?? '';
+          out.push(url ? `- [${label}](${url})` : `- ${label}`);
+        });
+        repairs.push(`converted :::source-card inside the official-sources section to a plain markdown list (line ${i + 1})`);
+      } else {
+        repairs.push(`removed :::${name} from the official-sources section (line ${i + 1})`);
+        unwrap();
+      }
+      i = nextIndex;
+      continue;
+    }
+
+    // Callout rows written as bare prose: supply the missing tone field.
+    let normalizedRows = rows;
+    let normalizedTitle = title;
+    if (name === 'callout' && rows.some((row) => !row.includes('|'))) {
+      const titleKey = title.trim().toLowerCase();
+      const toneFromTitle = (CALLOUT_TONES as readonly string[]).includes(titleKey) ? titleKey : '';
+      const tone = toneFromTitle || 'info';
+      normalizedRows = rows.map((row) => (row.includes('|') ? row : `${tone} | ${row}`));
+      if (toneFromTitle) normalizedTitle = '';
+      repairs.push(`added the missing tone to :::callout (line ${i + 1})`);
+    }
+
+    const parsed = parseBlockDirective(name, normalizedTitle, normalizedRows);
+    if (parsed.issues.length > 0) {
+      repairs.push(`unwrapped malformed :::${name} block (line ${i + 1}): ${parsed.issues[0] ?? ''}`);
+      unwrap();
+      i = nextIndex;
+      continue;
+    }
+
+    if (name === 'callout') {
+      if (keptCallout) {
+        repairs.push(`unwrapped extra :::callout block (line ${i + 1}); at most one callout per article`);
+        unwrap();
+        i = nextIndex;
+        continue;
+      }
+      keptCallout = true;
+    }
+
+    if (normalizedRows !== rows || normalizedTitle !== title) {
+      out.push(`:::${name}${normalizedTitle ? `[${normalizedTitle}]` : ''}`);
+      normalizedRows.forEach((row) => out.push(row));
+      if (closed) out.push(':::');
+    } else {
+      out.push(line);
+      bodyLines.forEach((entry) => out.push(entry));
+      if (closed) out.push(lines[j] ?? ':::');
+    }
+    i = nextIndex;
+  }
+
+  return {
+    markdown: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+    repairs,
+  };
 }

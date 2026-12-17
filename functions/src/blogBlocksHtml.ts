@@ -468,7 +468,8 @@ function renderCallout(block: ParsedBlock): string {
     color: 'text-brand-primary',
   };
   const paragraphs = block.rows.map((row) => {
-    const text = row[1] ?? '';
+    // A malformed row that lost its tone field still renders its text.
+    const text = row.length > 1 ? (row[1] ?? '') : (row[0] ?? '');
     return `<p class="text-sm text-slate-700 leading-relaxed">${rich(text)}</p>`;
   }).join('');
   const head = block.title ? `<div class="mb-1">${eyebrow(block.title)}</div>` : '';

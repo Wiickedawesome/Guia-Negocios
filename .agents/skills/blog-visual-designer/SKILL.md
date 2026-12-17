@@ -66,6 +66,8 @@ Bodies carry exactly two stock photos via the `IMG_SLOT_1` / `IMG_SLOT_2` tokens
 
 Every article ends with exactly one official-sources section as its last H2, with at least 3 verifiable links (`irs.gov`, `sba.gov`, `sos.tn.gov`, `tn.gov`, `uscis.gov`, `dnb.com`, or a real `.edu`). Cite a source next to the figure it supports, and never attribute a figure to an agency unless that agency published it.
 
+**This section is fixed — every post must look identical.** Write it as a plain markdown bullet list (`- **Name:** short description — https://url`). Never put a `:::` block, a table or a callout inside the official-sources section; `contentQuality` rejects any block there and `repairBlogBlocks` flattens one back to bullets.
+
 No invented statistics, no success/conversion/survival rates for Guia Negocios or its clients — there is no verified outcome data.
 
 ## 6. Length
