@@ -24,6 +24,8 @@ export interface BlogPost {
   lang: string;
   altSlug: string;
   tags: string[];
+  /** Category key from `blog.categories.<key>`; '' when the post has none. */
+  category: string;
   content: string;
   featuredImage?: string;
   authorAvatar?: string;
@@ -33,6 +35,7 @@ export interface BlogPost {
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { deriveExcerpt } from './excerpt';
+import { normalizeCategory } from './blog-categories';
 
 // Firestore still stores the pre-rename slug for this post. The canonical public
 // URL is the long form, enforced by a 301 in firebase.json (old -> new) and by the
@@ -1501,6 +1504,7 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
           lang: lang,
           altSlug: resolvePublicSlug(lang === 'en' ? data.slugEs : data.slugEn),
           tags: data.keywords || [],
+          category: normalizeCategory(data.category),
           content: lang === 'en' ? (data.contentEn || data.content) : (data.contentEs || data.content),
           featuredImage: data.featuredImage || fallbackImg,
           authorAvatar: data.authorAvatar || '/images/team-avatar.webp',
@@ -1545,6 +1549,7 @@ export async function getBlogPosts(lang: 'en' | 'es', forceRefresh = false): Pro
       lang: lang,
       altSlug: p.altSlug || slug,
       tags: p.tags || [],
+      category: '',
       content: p.content || '',
       featuredImage: p.featuredImage || DEFAULT_COVER_IMAGE,
       authorAvatar: p.authorAvatar || '/images/team-avatar.webp',

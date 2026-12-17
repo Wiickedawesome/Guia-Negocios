@@ -37,6 +37,7 @@ Each document in the `blogs` collection represents a bilingual blog article.
 | `metaDesc` | `string` | English SEO summary for meta description tags |
 | `metaDescEs` | `string` | Spanish SEO summary; `/es/` pages read this field |
 | `keywords` | `array<string>` | Related SEO tags and search keywords |
+| `category` | `string` | Listing category key — one of `llc`, `impuestos`, `licencias`, `contabilidad`, `banca-credito`, `marketing`, `primeros-pasos` (`functions/src/blogCategories.ts`). Drives the blog-listing filter chips and card badge; labels live in `src/i18n/{es,en}.json` → `blog.categories`. Requested from the blog machine, editable in the admin editor's **Listing Category** select. Legacy posts without it still list (badge falls back to the first keyword). |
 | `qualityIssues` | `array<string>` | `auditArticle` violations recorded by the blog machine on the draft; shown in the editor's read-only Draft Quality Report panel |
 | `wordCountEs` / `wordCountEn` | `number` | Measured word count per language version |
 | `researchSources` / `researchQueries` | `array` | Live sources the draft was written from, so a reviewer can verify claims |

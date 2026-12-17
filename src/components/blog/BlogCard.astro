@@ -1,0 +1,139 @@
+---
+/**
+ * One blog listing card. `featured` renders the wide hero card used for the
+ * newest post on page 1 (it spans the full 3-column grid).
+ *
+ * The client-side filter script (BlogListing.astro) re-renders the standard
+ * variant from the embedded JSON index — keep the two templates in sync.
+ */
+import type { BlogPost } from '../../utils/blog';
+import { formatDate, optimizeImageUrl } from '../../utils/blog';
+import { useTranslations } from '../../i18n/utils';
+
+interface Props {
+  post: BlogPost;
+  lang: 'es' | 'en';
+  featured?: boolean;
+}
+
+const { post, lang, featured = false } = Astro.props;
+const t = useTranslations(lang);
+
+const postUrl = `/${lang}/blog/${post.slug}`;
+const categoryKey = post.category ? `blog.categories.${post.category}` : '';
+const categoryLabel = categoryKey && t(categoryKey) !== categoryKey ? t(categoryKey) : '';
+// Badge shows the localized category; unclassified posts keep the legacy
+// first-keyword badge so older documents still render something meaningful.
+const badgeText = categoryLabel || post.tags[0] || '';
+const formattedDate = formatDate(post.date, lang);
+const readTime = post.readTime ?? 1;
+const cardImage = optimizeImageUrl(post.featuredImage || '', { width: 600, quality: 75 });
+const avatarImage = optimizeImageUrl(post.authorAvatar || '', { width: 48, height: 48, quality: 80 });
+const readLabel = t('blog.minRead');
+const readMoreLabel = t('blog.readMore');
+
+const cardData = {
+  'data-title': post.title.toLowerCase(),
+  'data-excerpt': post.excerpt.toLowerCase(),
+  'data-tags': post.tags.join(',').toLowerCase(),
+  'data-category': post.category || '',
+};
+---
+
+{featured ? (
+  <article
+    class="blog-card group bg-brand-light transition-colors duration-300 hover:bg-brand-primary overflow-hidden md:col-span-2 lg:col-span-3"
+    {...cardData}
+  >
+    <div class="grid lg:grid-cols-2">
+      <a href={postUrl} class="relative block h-64 sm:h-80 lg:h-full lg:order-2 overflow-hidden bg-slate-100">
+        <img
+          src={cardImage}
+          alt={post.title}
+          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          width="600"
+          height="400"
+          loading="eager"
+          decoding="async"
+        />
+        <div class="absolute top-4 left-4">
+          <span class="text-[0.65rem] bg-white/95 text-brand-primary px-2.5 py-1 font-bold uppercase tracking-[0.18em]">
+            {t('blog.listing.featured')}
+          </span>
+        </div>
+      </a>
+      <div class="p-8 lg:p-12 flex flex-col justify-center">
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600 mb-4 font-medium transition-colors duration-300 group-hover:text-white/60">
+          {badgeText && (
+            <>
+              <span class="font-bold uppercase tracking-[0.18em] text-brand-primary transition-colors duration-300 group-hover:text-brand-accent">
+                {badgeText}
+              </span>
+              <span>•</span>
+            </>
+          )}
+          <time>{formattedDate}</time>
+          <span>•</span>
+          <span>{readTime} {readLabel}</span>
+        </div>
+        <h3 class="text-2xl lg:text-3xl font-heading font-semibold text-brand-dark mb-4 leading-tight tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
+          <a href={postUrl}>{post.title}</a>
+        </h3>
+        <p class="text-slate-600 mb-8 leading-relaxed text-sm lg:text-base line-clamp-3 transition-colors duration-300 group-hover:text-white/75">
+          {post.excerpt}
+        </p>
+        <div class="flex items-center justify-between pt-4 border-t border-slate-200/70 transition-colors duration-300 group-hover:border-white/20">
+          <div class="flex items-center gap-2">
+            <img src={avatarImage} alt={post.author} class="w-6 h-6 rounded-full object-cover" width="24" height="24" loading="lazy" decoding="async" />
+            <span class="text-xs font-bold text-slate-700 transition-colors duration-300 group-hover:text-white">{post.author}</span>
+          </div>
+          <a href={postUrl} class="text-brand-primary font-bold text-sm flex items-center gap-1 transition-colors duration-300 group-hover:text-brand-accent">
+            {readMoreLabel} <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </article>
+) : (
+  <article
+    class="blog-card group flex flex-col bg-brand-light transition-colors duration-300 hover:bg-brand-primary overflow-hidden"
+    {...cardData}
+  >
+    <a href={postUrl} class="block w-full h-48 relative overflow-hidden bg-slate-100">
+      <img src={cardImage} alt={post.title} class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" width="384" height="192" loading="lazy" decoding="async" />
+      {badgeText && (
+        <div class="absolute top-4 left-4">
+          <span class="text-[0.65rem] bg-white/95 text-brand-primary px-2.5 py-1 font-bold uppercase tracking-[0.18em]">
+            {badgeText}
+          </span>
+        </div>
+      )}
+    </a>
+
+    <div class="p-8 lg:p-9 flex flex-col flex-1">
+      <div class="flex items-center gap-3 text-xs text-slate-600 mb-3 font-medium transition-colors duration-300 group-hover:text-white/60">
+        <time>{formattedDate}</time>
+        <span>•</span>
+        <span>{readTime} {readLabel}</span>
+      </div>
+
+      <h3 class="text-xl lg:text-[1.35rem] font-heading font-semibold text-brand-dark mb-3 leading-snug tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
+        <a href={postUrl}>{post.title}</a>
+      </h3>
+
+      <p class="text-slate-600 mb-6 leading-relaxed flex-1 text-sm line-clamp-3 transition-colors duration-300 group-hover:text-white/75">
+        {post.excerpt}
+      </p>
+
+      <div class="flex items-center justify-between mt-auto pt-4 border-t border-slate-200/70 transition-colors duration-300 group-hover:border-white/20">
+        <div class="flex items-center gap-2">
+          <img src={avatarImage} alt={post.author} class="w-6 h-6 rounded-full object-cover" width="24" height="24" loading="lazy" decoding="async" />
+          <span class="text-xs font-bold text-slate-700 transition-colors duration-300 group-hover:text-white">{post.author}</span>
+        </div>
+        <a href={postUrl} class="text-brand-primary font-bold text-sm flex items-center gap-1 transition-colors duration-300 group-hover:text-brand-accent">
+          {readMoreLabel} <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+        </a>
+      </div>
+    </div>
+  </article>
+)}

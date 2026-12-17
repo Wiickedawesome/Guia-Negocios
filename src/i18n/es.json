@@ -77,7 +77,44 @@
   },
   "blog": {
     "title": "Blog y Recursos",
-    "readMore": "Leer Más"
+    "readMore": "Leer Más",
+    "minRead": "MIN LECTURA",
+    "hero": {
+      "eyebrow": "Centro de Conocimiento y Artículos",
+      "title": "Guías y Recursos Estratégicos para Negocios en Tennessee",
+      "subtitle": "Análisis experto, requisitos legales, cumplimiento con el IRS y asesoría práctica para fundar y hacer crecer su empresa en Knoxville y el este de Tennessee."
+    },
+    "listing": {
+      "heading": "Últimos Artículos Publicados",
+      "subheading": "Explore nuestras guías más recientes y novedades regulatorias.",
+      "stats": "{total} guías organizadas en {categories} categorías",
+      "searchPlaceholder": "Buscar artículos...",
+      "searchClear": "Limpiar",
+      "filterLabel": "Filtrar por categoría",
+      "all": "Todas",
+      "noResults": "No se encontraron artículos que coincidan con la búsqueda.",
+      "clearFilters": "Limpiar búsqueda",
+      "featured": "Lo más reciente",
+      "showing": "Mostrando {from}–{to} de {total} guías",
+      "results": "{count} resultados",
+      "prev": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {n}"
+    },
+    "categories": {
+      "llc": "LLC y registro",
+      "impuestos": "Impuestos y EIN",
+      "licencias": "Licencias",
+      "contabilidad": "Contabilidad",
+      "banca-credito": "Banca y crédito",
+      "marketing": "Marketing y marca",
+      "primeros-pasos": "Primeros pasos"
+    },
+    "cta": {
+      "title": "¿Necesita Asesoría Personalizada para su Negocio?",
+      "text": "Nuestros consultores bilingües le guían en la creación de su LLC, licencias comerciales, contabilidad con ITIN y expansión en Tennessee.",
+      "button": "Solicitar Consulta Gratuita"
+    }
   },
   "footer": {
     "copyright": "© 2026 Guia Negocios. Todos los derechos reservados."

@@ -15,7 +15,8 @@ The application routes are structured strictly into three domain sections:
 * `/en/services/operations-growth.astro` — Tier 06 Operations & Growth Systems detailed service guide.
 * `/en/services/complete-launch-bundle.astro` — Tier 05 Complete Business Launch Bundle detailed service guide.
 * `/en/services/creedava-support.astro` — Tier 07 CreedaVA Ongoing Support guide.
-* `/en/blog.astro` — Public blog feed listing published articles from Firestore.
+* `/en/blog.astro` — Public blog listing, page 1 (newest post as a full-width featured card + 9 cards; category chips + search run client-side from a build-time JSON index).
+* `/en/blog/page/[page].astro` — Static listing pagination, pages 2…N (`BLOG_PAGE_SIZE = 10`); excluded from the sitemap, linked from `<nav>`, hreflang twin only when the ES page exists.
 * `/en/blog/[slug].astro` — Dynamic article viewer rendering transformed markdown and Table of Contents.
 * `/en/blog/view.astro` — Client-hydration shell served by the `validateSlugRewrite` function for live blog slugs.
 * `/en/faq.astro` — FAQ catalogue with category filter and live search.
@@ -30,7 +31,8 @@ The application routes are structured strictly into three domain sections:
 * `/es/services/operaciones-crecimiento.astro` — Tier 06, Guía detallada de Sistemas de Operación y Crecimiento.
 * `/es/services/paquete-lanzamiento-completo.astro` — Tier 05, Guía detallada del Paquete Completo de Lanzamiento.
 * `/es/services/apoyo-creedava.astro` — Tier 07, Guía de Apoyo Continuo con CreedaVA.
-* `/es/blog.astro` — Feed público del blog con artículos publicados desde Firestore.
+* `/es/blog.astro` — Feed público del blog, página 1 (la nota más reciente como tarjeta destacada + 9 tarjetas; filtros por categoría y búsqueda en cliente desde un índice JSON generado en el build).
+* `/es/blog/page/[page].astro` — Paginación estática de la lista, páginas 2…N (`BLOG_PAGE_SIZE = 10`); excluida del sitemap, enlazada desde `<nav>`, hreflang gemelo solo cuando la página EN existe.
 * `/es/blog/[slug].astro` — Visor dinámico de artículos con tabla de contenidos.
 * `/es/blog/view.astro` — Shell de hidratación servido por la función `validateSlugRewrite` para slugs de blog en vivo.
 * `/es/faq.astro` — Catálogo de preguntas frecuentes con filtro por categoría y búsqueda.

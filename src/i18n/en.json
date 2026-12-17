@@ -77,7 +77,44 @@
   },
   "blog": {
     "title": "Blog & Resources",
-    "readMore": "Read More"
+    "readMore": "Read More",
+    "minRead": "MIN READ",
+    "hero": {
+      "eyebrow": "Knowledge Hub & Business Insights",
+      "title": "Tennessee Business Guides & Strategic Insights",
+      "subtitle": "Expert bilingual analysis, legal requirements, IRS compliance tips, and growth frameworks to help your small business thrive in Knoxville and throughout East Tennessee."
+    },
+    "listing": {
+      "heading": "Latest Published Articles",
+      "subheading": "Read our newest actionable guides and legal updates.",
+      "stats": "{total} guides organized into {categories} categories",
+      "searchPlaceholder": "Search articles...",
+      "searchClear": "Clear",
+      "filterLabel": "Filter by category",
+      "all": "All",
+      "noResults": "No articles found matching your search.",
+      "clearFilters": "Clear filters",
+      "featured": "Latest guide",
+      "showing": "Showing {from}–{to} of {total} guides",
+      "results": "{count} results",
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {n}"
+    },
+    "categories": {
+      "llc": "LLC & Registration",
+      "impuestos": "Taxes & EIN",
+      "licencias": "Licenses & Permits",
+      "contabilidad": "Accounting",
+      "banca-credito": "Banking & Credit",
+      "marketing": "Marketing & Branding",
+      "primeros-pasos": "Getting Started"
+    },
+    "cta": {
+      "title": "Need Personalized Business Guidance?",
+      "text": "Our bilingual consultants assist entrepreneurs with LLC formation, business licenses, ITIN accounting, and growth strategies in Tennessee.",
+      "button": "Schedule a Free Consultation"
+    }
   },
   "footer": {
     "copyright": "© 2026 Guia Negocios. All rights reserved."

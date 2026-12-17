@@ -46,6 +46,7 @@ import {
 } from "./internalLinks.js";
 import { buildBlogGenerationPrompt, DEFAULT_COVER_IMAGE } from "./blogContract.js";
 import { extractBlockNames, repairBlogBlocks } from "./blogBlocks.js";
+import { BLOG_CATEGORIES, normalizeCategory } from "./blogCategories.js";
 
 export const BLOG_ARTICLE_MAX_OUTPUT_TOKENS = 24576;
 
@@ -86,6 +87,8 @@ export interface BlogDraft {
   metaDescEs: string;
   metaDescEn: string;
   keywords: string[];
+  /** Category key from BLOG_CATEGORIES, or '' when the model returned none. */
+  category: string;
   imageSearch: string;
   contentEs: string;
   contentEn: string;
@@ -281,7 +284,7 @@ export async function runBlogMachine(input: BlogMachineInput): Promise<BlogDraft
     `${topicLine}${contextNote}
 
 Return ONLY this metadata as JSON. Write nothing else — no prose, no markdown fences.
-Fields: titleEs and titleEn must EACH be ${TITLE_TARGET} characters (hard limits ${TITLE_MIN_LENGTH}-${TITLE_MAX_LENGTH}; the site appends a 16-character brand suffix, and rendered titles over 70 characters are flagged). metaDescEs and metaDescEn must each be 150-160 characters. keywords: 4 items. imageSearch: a 2-4 word English photo search term.`,
+Fields: titleEs and titleEn must EACH be ${TITLE_TARGET} characters (hard limits ${TITLE_MIN_LENGTH}-${TITLE_MAX_LENGTH}; the site appends a 16-character brand suffix, and rendered titles over 70 characters are flagged). metaDescEs and metaDescEn must each be 150-160 characters. keywords: 4 items. category: exactly one of ${BLOG_CATEGORIES.join(", ")}. imageSearch: a 2-4 word English photo search term.`,
     {
       systemInstruction: systemPrompt,
       responseMimeType: "application/json",
@@ -297,10 +300,11 @@ Fields: titleEs and titleEn must EACH be ${TITLE_TARGET} characters (hard limits
           metaDescEs: { type: Type.STRING },
           metaDescEn: { type: Type.STRING },
           keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+          category: { type: Type.STRING },
           imageSearch: { type: Type.STRING },
         },
-        required: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "imageSearch"],
-        propertyOrdering: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "imageSearch"],
+        required: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "category", "imageSearch"],
+        propertyOrdering: ["titleEs", "titleEn", "slugEs", "slugEn", "metaDescEs", "metaDescEn", "keywords", "category", "imageSearch"],
       },
     },
   );
@@ -486,6 +490,7 @@ ${markdown}`,
     metaDescEs: asText(meta.metaDescEs),
     metaDescEn: asText(meta.metaDescEn),
     keywords: keywordList.length > 0 ? keywordList : (customKeywords.length > 0 ? customKeywords : [targetKeyword]),
+    category: normalizeCategory(meta.category),
     imageSearch,
     contentEs,
     contentEn,
@@ -523,6 +528,7 @@ export async function saveBlogDraft(
     metaDesc: draft.metaDescEn || draft.metaDescEs || "",
     metaDescEs: draft.metaDescEs || "",
     keywords: draft.keywords,
+    category: draft.category,
     featuredImage: draft.featuredImage,
     imageCredit: draft.imageCredit,
     targetKeyword: draft.targetKeyword,

@@ -1,0 +1,39 @@
+---
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import Header from '../../../../components/Header.astro';
+import Footer from '../../../../components/Footer.astro';
+import LegalDisclaimer from '../../../../components/LegalDisclaimer.astro';
+import BlogListing from '../../../../components/blog/BlogListing.astro';
+import { useTranslations } from '../../../../i18n/utils';
+import { getBlogPosts } from '../../../../utils/blog';
+import { getBlogPageCount } from '../../../../utils/blog-categories';
+
+// Page 1 is `src/pages/en/blog.astro`; every later page is generated here.
+export async function getStaticPaths() {
+  const posts = await getBlogPosts('en');
+  const totalPages = getBlogPageCount(posts.length);
+  return Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => ({
+    params: { page: String(i + 2) },
+  }));
+}
+
+const t = useTranslations('en');
+const page = Number(Astro.params.page);
+const posts = await getBlogPosts('en');
+const esTotalPages = getBlogPageCount((await getBlogPosts('es')).length);
+const hasEsTwin = page <= esTotalPages;
+const pageLabel = t('blog.listing.page').replace('{n}', String(page));
+---
+
+<BaseLayout
+  title={`${t('blog.title')} — ${pageLabel} | ${t('site.title')}`}
+  description="Comprehensive business guides, tax strategies, LLC registration rules, and licensing advice for entrepreneurs in Tennessee."
+  ogImage="/images/og/og-blog.png"
+  altPath={hasEsTwin ? `/es/blog/page/${page}/` : undefined}
+  noAlternate={!hasEsTwin}
+>
+  <Header slot="header" />
+  <BlogListing lang="en" posts={posts} page={page} />
+  <LegalDisclaimer />
+  <Footer slot="footer" />
+</BaseLayout>

@@ -1,0 +1,43 @@
+---
+/**
+ * Numbered pagination for the static blog listing pages.
+ * Page 1 lives at `{basePath}/`, later pages at `{basePath}/page/{n}/`.
+ */
+interface Props {
+  basePath: string;
+  currentPage: number;
+  totalPages: number;
+  prevLabel: string;
+  nextLabel: string;
+}
+
+const { basePath, currentPage, totalPages, prevLabel, nextLabel } = Astro.props;
+
+const pageHref = (n: number) => (n === 1 ? `${basePath}/` : `${basePath}/page/${n}/`);
+const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+const baseClass = 'inline-flex items-center justify-center min-w-10 px-4 py-2 rounded-full text-sm font-semibold transition-colors';
+const linkClass = `${baseClass} bg-white border border-slate-200 text-slate-700 hover:bg-slate-100`;
+const disabledClass = `${baseClass} border border-slate-100 text-slate-400`;
+---
+
+<nav id="blog-pagination" class="mt-12 flex flex-wrap items-center justify-center gap-2">
+  {currentPage > 1 ? (
+    <a href={pageHref(currentPage - 1)} rel="prev" class={linkClass}>← {prevLabel}</a>
+  ) : (
+    <span aria-disabled="true" class={disabledClass}>← {prevLabel}</span>
+  )}
+
+  {pages.map((n) =>
+    n === currentPage ? (
+      <span aria-current="page" class={`${baseClass} bg-brand-dark text-white`}>{n}</span>
+    ) : (
+      <a href={pageHref(n)} class={linkClass}>{n}</a>
+    )
+  )}
+
+  {currentPage < totalPages ? (
+    <a href={pageHref(currentPage + 1)} rel="next" class={linkClass}>{nextLabel} →</a>
+  ) : (
+    <span aria-disabled="true" class={disabledClass}>{nextLabel} →</span>
+  )}
+</nav>

@@ -22,6 +22,9 @@ export default defineConfig({
         if (page.includes('/admin')) return false;
         // Exclude dynamic client view shells and fallbacks
         if (page.includes('/lp/empty') || page.includes('/lp/view') || page.includes('/blog/view')) return false;
+        // Exclude blog listing pagination pages (crawlable via links, but the
+        // canonical sitemap entries are page 1 and the individual posts)
+        if (page.includes('/blog/page/')) return false;
         // Exclude error pages
         if (page.includes('/404') || page.includes('/500')) return false;
         // Exclude cross-language alias service redirects

@@ -1,0 +1,368 @@
+---
+/**
+ * Shared blog listing surface for both locales (hero, category filters,
+ * search, paginated grid, editorial CTA).
+ *
+ * Static pagination: page 1 is `/…/blog/`, later pages `/…/blog/page/N/`,
+ * BLOG_PAGE_SIZE posts per page. Page 1 promotes the newest post to a
+ * full-width featured card (featured + 9 cards = 10).
+ *
+ * Search and category filtering run client-side over a build-time JSON index
+ * of ALL published posts (see `#blog-index`). While a filter is active the
+ * grid shows every match and the pagination controls are hidden; clearing the
+ * filter restores the server-rendered page untouched. The old implementation
+ * re-fetched Firestore on hydration and injected unescaped fields via
+ * innerHTML — this version embeds build-time data and escapes every value.
+ */
+import { useTranslations } from '../../i18n/utils';
+import { formatDate, optimizeImageUrl, type BlogPost } from '../../utils/blog';
+import { BLOG_CATEGORIES, BLOG_PAGE_SIZE, getBlogPageCount } from '../../utils/blog-categories';
+import BlogCard from './BlogCard.astro';
+import BlogPagination from './BlogPagination.astro';
+
+interface Props {
+  lang: 'es' | 'en';
+  posts: BlogPost[];
+  page: number;
+}
+
+const { lang, posts, page } = Astro.props;
+const t = useTranslations(lang);
+
+const total = posts.length;
+const totalPages = getBlogPageCount(total);
+const basePath = `/${lang}/blog`;
+
+const featured = page === 1 ? posts[0] : undefined;
+const start = (page - 1) * BLOG_PAGE_SIZE;
+const pagePosts = page === 1
+  ? posts.slice(1, BLOG_PAGE_SIZE)
+  : posts.slice(start, start + BLOG_PAGE_SIZE);
+
+const showingText = total === 0
+  ? t('blog.listing.results').replace('{count}', '0')
+  : t('blog.listing.showing')
+      .replace('{from}', String(start + 1))
+      .replace('{to}', String(Math.min(total, start + BLOG_PAGE_SIZE)))
+      .replace('{total}', String(total));
+
+const categoryCounts = BLOG_CATEGORIES
+  .map((key) => ({ key, count: posts.filter((post) => post.category === key).length }))
+  .filter((entry) => entry.count > 0);
+
+const statsText = t('blog.listing.stats')
+  .replace('{total}', String(total))
+  .replace('{categories}', String(categoryCounts.length));
+
+// Build-time index for the client-side filter. Every entry has a built page,
+// so no card can link to a 404 while Firestore has unpublished-to-HTML state.
+const index = posts.map((post) => {
+  const categoryKey = post.category ? `blog.categories.${post.category}` : '';
+  const categoryLabel = categoryKey && t(categoryKey) !== categoryKey ? t(categoryKey) : '';
+  return {
+    slug: post.slug,
+    title: post.title,
+    excerpt: post.excerpt,
+    tags: post.tags,
+    category: post.category || '',
+    badgeText: categoryLabel || post.tags[0] || '',
+    dateLabel: formatDate(post.date, lang),
+    readTime: post.readTime ?? 1,
+    author: post.author,
+    cardImage: optimizeImageUrl(post.featuredImage || '', { width: 600, quality: 75 }),
+    avatarImage: optimizeImageUrl(post.authorAvatar || '', { width: 48, height: 48, quality: 80 }),
+  };
+});
+// Escape `<` so a title containing "</script>" cannot break out of the JSON block.
+const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
+---
+
+<div
+  id="blog-listing"
+  data-lang={lang}
+  data-base-path={basePath}
+  data-results-template={t('blog.listing.results')}
+  data-min-read={t('blog.minRead')}
+  data-read-more={t('blog.readMore')}
+>
+  <!-- Hero -->
+  <section class="pt-16 pb-14 lg:pt-20 lg:pb-16 bg-slate-50 border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <span class="block text-[0.68rem] font-bold uppercase tracking-[0.22em] text-brand-primary">
+        {t('blog.hero.eyebrow')}
+      </span>
+      <h1 class="mt-6 max-w-4xl text-4xl sm:text-5xl lg:text-6xl font-heading text-brand-dark font-semibold leading-[1.05] tracking-tight">
+        {t('blog.hero.title')}
+      </h1>
+      <p class="mt-8 max-w-2xl text-slate-600 text-base lg:text-lg leading-relaxed">
+        {t('blog.hero.subtitle')}
+      </p>
+      <p class="mt-6 text-sm text-slate-500">{statsText}</p>
+    </div>
+  </section>
+
+  <!-- Listing: filters, search, grid, pagination -->
+  <section class="py-12 lg:py-16 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-2xl font-bold text-brand-dark font-heading">{t('blog.listing.heading')}</h2>
+          <p class="text-sm text-slate-500">{t('blog.listing.subheading')}</p>
+        </div>
+
+        <div class="relative w-full sm:w-72 md:w-80 shrink-0">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            id="blog-search-input"
+            type="text"
+            placeholder={t('blog.listing.searchPlaceholder')}
+            aria-label={t('blog.listing.searchPlaceholder')}
+            class="w-full bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200 rounded-full pl-10 pr-9 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all shadow-xs"
+            autocomplete="off"
+          />
+          <button id="search-clear-btn" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5" title={t('blog.listing.searchClear')} aria-label={t('blog.listing.searchClear')}>
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-4 mb-8">
+        <div id="blog-category-filters" class="flex flex-wrap items-center gap-2" role="group" aria-label={t('blog.listing.filterLabel')}>
+          <button type="button" class="filter-btn active px-4 py-2 rounded-full text-sm font-semibold transition-all bg-brand-dark text-white" aria-pressed="true" data-category="all">
+            {t('blog.listing.all')} ({total})
+          </button>
+          {categoryCounts.map(({ key, count }) => (
+            <button type="button" class="filter-btn px-4 py-2 rounded-full text-sm font-semibold transition-all bg-white border border-slate-200 text-slate-700 hover:bg-slate-100" aria-pressed="false" data-category={key}>
+              {t(`blog.categories.${key}`)} ({count})
+            </button>
+          ))}
+        </div>
+        <p id="blog-results-count" class="text-sm text-slate-500">{showingText}</p>
+      </div>
+
+      <div id="blog-articles-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        {featured && <BlogCard post={featured} lang={lang} featured />}
+        {pagePosts.map((post) => <BlogCard post={post} lang={lang} />)}
+      </div>
+
+      {totalPages > 1 && (
+        <BlogPagination
+          basePath={basePath}
+          currentPage={page}
+          totalPages={totalPages}
+          prevLabel={t('blog.listing.prev')}
+          nextLabel={t('blog.listing.next')}
+        />
+      )}
+
+      <div id="no-articles-found" class={total === 0 ? 'py-16 text-center max-w-md mx-auto' : 'hidden py-16 text-center max-w-md mx-auto'}>
+        <p class="text-base font-medium text-slate-600 mb-3">{t('blog.listing.noResults')}</p>
+        <button type="button" id="clear-search-empty-btn" class="text-sm font-bold text-brand-primary hover:underline cursor-pointer">
+          {t('blog.listing.clearFilters')}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Editorial Advisory Callout -->
+  <section class="py-16 lg:py-20 bg-brand-dark text-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="max-w-2xl text-2xl sm:text-3xl font-heading font-bold leading-tight">{t('blog.cta.title')}</h2>
+      <p class="mt-4 max-w-2xl text-slate-300 text-sm sm:text-base leading-relaxed">
+        {t('blog.cta.text')}
+      </p>
+      <div class="mt-8">
+        <a href={`/${lang}/contact`} class="inline-flex items-center gap-2 px-6 py-3 bg-brand-primary hover:bg-brand-primary/90 text-white font-bold rounded-full shadow-sm transition-colors text-sm">
+          <span>{t('blog.cta.button')}</span>
+          <span>→</span>
+        </a>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script type="application/json" id="blog-index" is:inline set:html={indexJson}></script>
+
+<script>
+  import { escapeHtml, safeUrl } from '../../utils/escape-html';
+
+  interface ListingPost {
+    slug: string;
+    title: string;
+    excerpt: string;
+    tags: string[];
+    category: string;
+    badgeText: string;
+    dateLabel: string;
+    readTime: number;
+    author: string;
+    cardImage: string;
+    avatarImage: string;
+  }
+
+  const listing = document.getElementById('blog-listing');
+  const grid = document.getElementById('blog-articles-grid');
+  const indexEl = document.getElementById('blog-index');
+
+  if (listing && grid && indexEl) {
+    const posts: ListingPost[] = JSON.parse(indexEl.textContent || '[]');
+
+    if (posts.length > 0) {
+      const searchInput = document.getElementById('blog-search-input') as HTMLInputElement | null;
+      const clearBtn = document.getElementById('search-clear-btn');
+      const emptyClearBtn = document.getElementById('clear-search-empty-btn');
+      const noResults = document.getElementById('no-articles-found');
+      const resultsCount = document.getElementById('blog-results-count');
+      const pagination = document.getElementById('blog-pagination');
+      const filterButtons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('#blog-category-filters .filter-btn'),
+      );
+
+      const gridEl = grid as HTMLElement;
+      const basePath = listing.dataset.basePath || `/${listing.dataset.lang || 'es'}/blog`;
+      const resultsTemplate = listing.dataset.resultsTemplate || '{count}';
+      const minReadLabel = listing.dataset.minRead || '';
+      const readMoreLabel = listing.dataset.readMore || '';
+
+      const initialGridHtml = gridEl.innerHTML;
+      const initialCountText = resultsCount?.textContent || '';
+
+      let activeCategory = 'all';
+      let query = '';
+
+      function renderCard(post: ListingPost): string {
+        const url = `${basePath}/${escapeHtml(post.slug)}`;
+        const badge = post.badgeText
+          ? `<div class="absolute top-4 left-4"><span class="text-[0.65rem] bg-white/95 text-brand-primary px-2.5 py-1 font-bold uppercase tracking-[0.18em]">${escapeHtml(post.badgeText)}</span></div>`
+          : '';
+
+        return `
+          <article class="blog-card group flex flex-col bg-brand-light transition-colors duration-300 hover:bg-brand-primary overflow-hidden" data-category="${escapeHtml(post.category)}">
+            <a href="${url}" class="block w-full h-48 relative overflow-hidden bg-slate-100">
+              <img src="${escapeHtml(safeUrl(post.cardImage))}" alt="${escapeHtml(post.title)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" width="384" height="192" loading="lazy" decoding="async" />
+              ${badge}
+            </a>
+            <div class="p-8 lg:p-9 flex flex-col flex-1">
+              <div class="flex items-center gap-3 text-xs text-slate-600 mb-3 font-medium transition-colors duration-300 group-hover:text-white/60">
+                <time>${escapeHtml(post.dateLabel)}</time>
+                <span>•</span>
+                <span>${escapeHtml(String(post.readTime))} ${escapeHtml(minReadLabel)}</span>
+              </div>
+              <h3 class="text-xl lg:text-[1.35rem] font-heading font-semibold text-brand-dark mb-3 leading-snug tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
+                <a href="${url}">${escapeHtml(post.title)}</a>
+              </h3>
+              <p class="text-slate-600 mb-6 leading-relaxed flex-1 text-sm line-clamp-3 transition-colors duration-300 group-hover:text-white/75">
+                ${escapeHtml(post.excerpt)}
+              </p>
+              <div class="flex items-center justify-between mt-auto pt-4 border-t border-slate-200/70 transition-colors duration-300 group-hover:border-white/20">
+                <div class="flex items-center gap-2">
+                  <img src="${escapeHtml(safeUrl(post.avatarImage))}" alt="${escapeHtml(post.author)}" class="w-6 h-6 rounded-full object-cover" width="24" height="24" loading="lazy" decoding="async" />
+                  <span class="text-xs font-bold text-slate-700 transition-colors duration-300 group-hover:text-white">${escapeHtml(post.author)}</span>
+                </div>
+                <a href="${url}" class="text-brand-primary font-bold text-sm flex items-center gap-1 transition-colors duration-300 group-hover:text-brand-accent">
+                  ${escapeHtml(readMoreLabel)} <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+                </a>
+              </div>
+            </div>
+          </article>`;
+      }
+
+      function setFilterButtonState(category: string) {
+        filterButtons.forEach((btn) => {
+          const selected = btn.dataset.category === category;
+          btn.classList.toggle('active', selected);
+          btn.classList.toggle('bg-brand-dark', selected);
+          btn.classList.toggle('text-white', selected);
+          btn.classList.toggle('bg-white', !selected);
+          btn.classList.toggle('text-slate-700', !selected);
+          btn.classList.toggle('border', !selected);
+          btn.classList.toggle('border-slate-200', !selected);
+          btn.classList.toggle('hover:bg-slate-100', !selected);
+          btn.setAttribute('aria-pressed', String(selected));
+        });
+      }
+
+      function isFiltering(): boolean {
+        return activeCategory !== 'all' || query.length > 0;
+      }
+
+      function applyState() {
+        if (!isFiltering()) {
+          gridEl.innerHTML = initialGridHtml;
+          gridEl.classList.remove('hidden');
+          pagination?.classList.remove('hidden');
+          if (resultsCount) resultsCount.textContent = initialCountText;
+          noResults?.classList.add('hidden');
+          clearBtn?.classList.add('hidden');
+          return;
+        }
+
+        const matches = posts.filter((post) => {
+          if (activeCategory !== 'all' && post.category !== activeCategory) return false;
+          if (!query) return true;
+          const haystack = `${post.title} ${post.excerpt} ${(post.tags || []).join(' ')} ${post.badgeText}`.toLowerCase();
+          return haystack.includes(query);
+        });
+
+        gridEl.innerHTML = matches.map(renderCard).join('');
+        pagination?.classList.add('hidden');
+        if (resultsCount) resultsCount.textContent = resultsTemplate.replace('{count}', String(matches.length));
+        const empty = matches.length === 0;
+        gridEl.classList.toggle('hidden', empty);
+        noResults?.classList.toggle('hidden', !empty);
+        clearBtn?.classList.toggle('hidden', !query);
+      }
+
+      function syncUrl() {
+        const params = new URLSearchParams();
+        if (activeCategory !== 'all') params.set('cat', activeCategory);
+        if (query) params.set('q', query);
+        const qs = params.toString();
+        window.history.replaceState(null, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+      }
+
+      function readUrlState() {
+        const params = new URLSearchParams(window.location.search);
+        const cat = params.get('cat') || 'all';
+        activeCategory = filterButtons.some((btn) => btn.dataset.category === cat) ? cat : 'all';
+        const rawQuery = params.get('q') || '';
+        query = rawQuery.trim().toLowerCase();
+        if (searchInput) searchInput.value = rawQuery;
+        setFilterButtonState(activeCategory);
+        applyState();
+      }
+
+      filterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeCategory = btn.dataset.category || 'all';
+          setFilterButtonState(activeCategory);
+          applyState();
+          syncUrl();
+        });
+      });
+
+      searchInput?.addEventListener('input', () => {
+        query = searchInput.value.trim().toLowerCase();
+        applyState();
+        syncUrl();
+      });
+
+      function clearFilters() {
+        query = '';
+        activeCategory = 'all';
+        if (searchInput) searchInput.value = '';
+        setFilterButtonState('all');
+        applyState();
+        syncUrl();
+      }
+
+      clearBtn?.addEventListener('click', clearFilters);
+      emptyClearBtn?.addEventListener('click', clearFilters);
+      window.addEventListener('popstate', readUrlState);
+
+      readUrlState();
+    }
+  }
+</script>
