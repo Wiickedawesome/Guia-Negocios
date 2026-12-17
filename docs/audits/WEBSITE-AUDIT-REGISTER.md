@@ -818,3 +818,21 @@ tn.gov and left untouched.
 
 **Verification:** `astro build` clean, 64 pages; `tsc --noEmit` clean in
 `functions/`; functions deploy still pending owner action (F-A73).
+
+---
+
+## 2026-12-17 — admin dark-mode fix + alert review (no open findings)
+
+- **Admin dark mode (F1–F13 from the dark-mode audit) fixed and deployed** in `7b0ddfc`:
+  `src/styles/global.css` dark block rewritten with full selector coverage (opacity variants,
+  hover variants, `text-brand-primary`, `text-slate-800`, semantic colours, scrollbars,
+  `color-scheme`, focus ring, input exceptions) scoped `:not(#canvas *)`; `traffic-chart.ts`
+  dark palette + re-render on `admin-theme-change`; `settings.astro` dispatches the event;
+  `BaseLayout.astro` admin-only pre-paint dark init (login included); `editor.astro` EasyMDE
+  dark styles. Record: `docs/audits/admin-dark-mode-audit-2026-12-17.md`.
+- **Alert review:** DMARC/SPF/DKIM/CAA present; both GSC sitemaps 0 errors / 0 warnings;
+  46/46 sitemap URLs 200; GCP clean; 4 GitHub alerts dismissed as false positive
+  (CodeQL ×3, public Firebase web key ×1). Record:
+  `docs/audits/alert-review-2026-12-17.md`.
+- **Deploy:** Hosting CI run `50142680474` for `7b0ddfc` **success**; tree clean,
+  `HEAD == origin/main`. Functions unchanged this session.
