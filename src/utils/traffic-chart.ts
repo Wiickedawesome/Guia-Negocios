@@ -33,6 +33,10 @@ interface AreaFillContext {
 
 const ACCENT = '#0284c7'; // sky-600
 
+function isDarkMode(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+}
+
 function getChartLib(): ChartConstructor | undefined {
   return (window as unknown as { Chart?: ChartConstructor }).Chart;
 }
@@ -47,6 +51,10 @@ function formatGa4Date(ga4Date: string): string {
 function buildChartConfig(timeSeries: TrafficPoint[]) {
   const labels = timeSeries.map(point => formatGa4Date(point.date));
   const values = timeSeries.map(point => parseInt(point.users || '0', 10));
+  const dark = isDarkMode();
+  const gridColor = dark ? '#334155' : '#f1f5f9';
+  const tickColor = dark ? '#94a3b8' : '#475569';
+  const pointFill = dark ? '#1e293b' : '#ffffff';
 
   return {
     type: 'line',
@@ -71,7 +79,7 @@ function buildChartConfig(timeSeries: TrafficPoint[]) {
         // short ranges get markers (hover still shows the value).
         pointRadius: timeSeries.length > 60 ? 0 : 2.5,
         pointHoverRadius: 4,
-        pointBackgroundColor: '#ffffff',
+        pointBackgroundColor: pointFill,
         pointBorderColor: ACCENT,
         pointBorderWidth: 1.5
       }]
@@ -82,11 +90,25 @@ function buildChartConfig(timeSeries: TrafficPoint[]) {
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
-        tooltip: { displayColors: false }
+        tooltip: {
+          displayColors: false,
+          backgroundColor: dark ? '#1e293b' : 'rgba(15, 23, 42, 0.9)',
+          titleColor: '#f8fafc',
+          bodyColor: dark ? '#cbd5e1' : '#e2e8f0',
+          borderColor: dark ? '#334155' : 'transparent',
+          borderWidth: dark ? 1 : 0
+        }
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { precision: 0 } },
-        x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } }
+        y: {
+          beginAtZero: true,
+          grid: { color: gridColor },
+          ticks: { precision: 0, color: tickColor }
+        },
+        x: {
+          grid: { display: false },
+          ticks: { maxTicksLimit: 8, color: tickColor }
+        }
       }
     }
   };
@@ -98,6 +120,9 @@ function destroyChartsIn(container: HTMLElement): void {
   container.querySelectorAll('canvas').forEach(canvas => ChartLib.getChart(canvas)?.destroy());
 }
 
+/** Last rendered series per container, so a theme change can re-render. */
+const renderedSeries = new Map<HTMLElement, TrafficPoint[]>();
+
 /**
  * Replaces the container's content with an explanatory message (used when the
  * chart library is missing or GA4 returned no rows). Any chart that was in the
@@ -105,6 +130,7 @@ function destroyChartsIn(container: HTMLElement): void {
  */
 export function clearTrafficChart(container: HTMLElement, message: string): void {
   destroyChartsIn(container);
+  renderedSeries.delete(container);
 
   const wrapper = document.createElement('div');
   wrapper.className = 'h-full w-full flex items-center justify-center p-4';
@@ -138,4 +164,22 @@ export function renderTrafficChart(container: HTMLElement, timeSeries: TrafficPo
   if (!canvas) return;
 
   new ChartLib(canvas, buildChartConfig(timeSeries));
+  renderedSeries.set(container, timeSeries);
+}
+
+/**
+ * Chart.js draws on a canvas, so CSS cannot re-theme an existing chart.
+ * The admin theme toggle dispatches `admin-theme-change`; every chart that
+ * is still on screen is re-rendered with the new palette.
+ */
+if (typeof document !== 'undefined') {
+  document.addEventListener('admin-theme-change', () => {
+    for (const [container, series] of renderedSeries) {
+      if (!container.isConnected) {
+        renderedSeries.delete(container);
+        continue;
+      }
+      renderTrafficChart(container, series);
+    }
+  });
 }

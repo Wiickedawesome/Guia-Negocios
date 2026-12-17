@@ -33,65 +33,267 @@
   }
 }
 
-/* Admin Dark Mode Overrides */
-html.dark .bg-white {
+/* Admin Dark Mode Overrides
+   ------------------------------------------------------------------
+   The html.dark class is only set on /admin/* pages (BaseLayout head
+   script). Every rule carries `:not(#canvas *)` because the landing-page
+   builder's preview (#canvas) renders the published light-theme page and
+   must keep its exact colours. Opacity variants and hover variants are
+   separate Tailwind classes (bg-slate-50/50, hover:bg-slate-100, ...) and
+   therefore need their own explicit selectors. */
+
+html.dark {
+  color-scheme: dark;
+  scrollbar-color: #475569 #0f172a;
+}
+
+html.dark ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+  border: 2px solid #0f172a;
+  border-radius: 9999px;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Focus ring: white inner + readable green outer on dark surfaces */
+html.dark a:focus-visible,
+html.dark button:focus-visible,
+html.dark input:focus-visible,
+html.dark textarea:focus-visible,
+html.dark select:focus-visible {
+  box-shadow: 0 0 0 2px #1e293b, 0 0 0 4px #6ee7a0;
+}
+
+/* ── Surfaces ── */
+html.dark :is(.bg-slate-50, .bg-brand-light):not(#canvas *) {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-white:not(#canvas *) {
   background-color: #1e293b !important;
   border-color: #334155 !important;
 }
 
-html.dark .bg-slate-50 {
-  background-color: #0f172a !important;
-}
-
-html.dark .bg-slate-100 {
-  background-color: #1e293b !important;
-}
-
-html.dark .text-slate-900 {
-  color: #f8fafc !important;
-}
-
-html.dark .text-slate-700 {
-  color: #e2e8f0 !important;
-}
-
-html.dark .text-slate-600 {
-  color: #cbd5e1 !important;
-}
-
-html.dark .text-slate-500 {
-  color: #94a3b8 !important;
-}
-
-html.dark .border-slate-200 {
-  border-color: #334155 !important;
-}
-
-html.dark .border-slate-100 {
-  border-color: #1e293b !important;
-}
-
-html.dark input,
-html.dark select,
-html.dark textarea {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
-  border-color: #334155 !important;
-}
-
-html.dark .bg-brand-dark {
-  background-color: #020617 !important;
-}
-
-html.dark .text-brand-dark {
-  color: #e2e8f0 !important;
-}
-
-html.dark .divide-slate-100> :not([hidden])~ :not([hidden]) {
-  border-color: #1e293b !important;
-}
-
-html.dark header.bg-white {
+html.dark header.bg-white:not(#canvas *) {
   background-color: #1e293b !important;
   border-bottom-color: #334155 !important;
 }
+
+html.dark .bg-white\/90:not(#canvas *) {
+  background-color: rgb(30 41 59 / 0.9) !important;
+}
+
+html.dark :is(.bg-slate-50\/40, .bg-slate-50\/50):not(#canvas *) {
+  background-color: rgb(15 23 42 / 0.55) !important;
+}
+
+html.dark .bg-slate-50\/80:not(#canvas *) {
+  background-color: #16233a !important;
+}
+
+html.dark .bg-slate-100:not(#canvas *) {
+  background-color: #273449 !important;
+}
+
+html.dark .bg-slate-200:not(#canvas *) {
+  background-color: #334155 !important;
+}
+
+html.dark .bg-slate-200\/70:not(#canvas *) {
+  background-color: rgb(51 65 85 / 0.7) !important;
+}
+
+html.dark :is(.bg-blue-50, .bg-blue-100, .bg-blue-50\/50):not(#canvas *) {
+  background-color: rgb(59 130 246 / 0.16) !important;
+}
+
+html.dark :is(.bg-emerald-50, .bg-emerald-50\/80, .bg-emerald-100, .bg-emerald-100\/90):not(#canvas *) {
+  background-color: rgb(16 185 129 / 0.16) !important;
+}
+
+html.dark .bg-green-50:not(#canvas *) {
+  background-color: rgb(34 197 94 / 0.16) !important;
+}
+
+html.dark :is(.bg-amber-50, .bg-amber-100):not(#canvas *) {
+  background-color: rgb(245 158 11 / 0.16) !important;
+}
+
+html.dark :is(.bg-red-50, .bg-red-100):not(#canvas *) {
+  background-color: rgb(239 68 68 / 0.16) !important;
+}
+
+html.dark .bg-rose-50:not(#canvas *) {
+  background-color: rgb(244 63 94 / 0.16) !important;
+}
+
+html.dark :is(.bg-purple-50, .bg-purple-100):not(#canvas *) {
+  background-color: rgb(168 85 247 / 0.18) !important;
+}
+
+html.dark .bg-teal-50:not(#canvas *) {
+  background-color: rgb(20 184 166 / 0.16) !important;
+}
+
+html.dark .bg-brand-dark:not(#canvas *) {
+  background-color: #020617 !important;
+}
+
+/* Light gradient headers (editor copilot bar) become a flat dark band */
+html.dark [class*="from-slate-50"]:not(#canvas *) {
+  background-image: none !important;
+  background-color: #16233a !important;
+}
+
+/* ── Borders / dividers ── */
+html.dark .border-slate-100:not(#canvas *) {
+  border-color: #2c3b52 !important;
+}
+
+html.dark .border-slate-200:not(#canvas *) {
+  border-color: #334155 !important;
+}
+
+html.dark .border-slate-300:not(#canvas *) {
+  border-color: #475569 !important;
+}
+
+html.dark :is(.border-slate-200\/70, .border-slate-200\/80):not(#canvas *) {
+  border-color: rgb(51 65 85 / 0.75) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]):not(#canvas *) {
+  border-color: #2c3b52 !important;
+}
+
+html.dark :is(.border-amber-200, .border-amber-400\/30):not(#canvas *) {
+  border-color: rgb(245 158 11 / 0.35) !important;
+}
+
+html.dark :is(.border-emerald-100, .border-emerald-200, .border-emerald-200\/60, .border-emerald-400\/30, .border-emerald-400\/40):not(#canvas *) {
+  border-color: rgb(16 185 129 / 0.35) !important;
+}
+
+html.dark .border-green-100:not(#canvas *) {
+  border-color: rgb(34 197 94 / 0.35) !important;
+}
+
+html.dark :is(.border-red-100, .border-red-200):not(#canvas *) {
+  border-color: rgb(239 68 68 / 0.35) !important;
+}
+
+html.dark .border-rose-200:not(#canvas *) {
+  border-color: rgb(244 63 94 / 0.35) !important;
+}
+
+html.dark .border-blue-100:not(#canvas *) {
+  border-color: rgb(59 130 246 / 0.35) !important;
+}
+
+/* ── Text ── */
+html.dark .text-slate-900:not(#canvas *) { color: #f8fafc !important; }
+html.dark .text-slate-800:not(#canvas *) { color: #f1f5f9 !important; }
+html.dark .text-slate-700:not(#canvas *) { color: #e2e8f0 !important; }
+html.dark .text-slate-600:not(#canvas *) { color: #cbd5e1 !important; }
+html.dark .text-slate-500:not(#canvas *) { color: #94a3b8 !important; }
+
+html.dark .text-brand-dark:not(#canvas *) { color: #e2e8f0 !important; }
+/* Gold CTA keeps its dark label in dark mode */
+html.dark :is(.bg-brand-accent, .bg-brand-accent *):not(#canvas *) { color: #1a2e35 !important; }
+html.dark .text-brand-primary:not(#canvas *) { color: #6ee7a0 !important; }
+
+html.dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800):not(#canvas *) { color: #34d399 !important; }
+html.dark .text-green-600:not(#canvas *) { color: #4ade80 !important; }
+html.dark :is(.text-amber-600, .text-amber-700, .text-amber-800):not(#canvas *) { color: #fbbf24 !important; }
+html.dark :is(.text-red-500, .text-red-600, .text-red-700):not(#canvas *) { color: #f87171 !important; }
+html.dark .text-rose-600:not(#canvas *) { color: #fb7185 !important; }
+html.dark :is(.text-blue-600, .text-blue-700, .text-blue-800):not(#canvas *) { color: #60a5fa !important; }
+html.dark :is(.text-purple-600, .text-purple-700):not(#canvas *) { color: #c084fc !important; }
+html.dark :is(.text-teal-600, .text-teal-700):not(#canvas *) { color: #2dd4bf !important; }
+
+/* ── Hover states (each is its own Tailwind class) ── */
+html.dark :is(.hover\:bg-slate-50, .hover\:bg-slate-50\/50):not(#canvas *):hover {
+  background-color: rgb(51 65 85 / 0.35) !important;
+}
+
+html.dark .hover\:bg-slate-100:not(#canvas *):hover {
+  background-color: #273449 !important;
+}
+
+html.dark .hover\:bg-slate-200:not(#canvas *):hover {
+  background-color: #334155 !important;
+}
+
+html.dark .hover\:bg-white:not(#canvas *):hover {
+  background-color: #334155 !important;
+}
+
+html.dark .hover\:bg-amber-100:not(#canvas *):hover {
+  background-color: rgb(245 158 11 / 0.22) !important;
+}
+
+html.dark :is(.hover\:bg-emerald-100, .hover\:bg-emerald-200):not(#canvas *):hover {
+  background-color: rgb(16 185 129 / 0.22) !important;
+}
+
+html.dark .hover\:bg-rose-100:not(#canvas *):hover {
+  background-color: rgb(244 63 94 / 0.2) !important;
+}
+
+html.dark .hover\:bg-red-50:not(#canvas *):hover {
+  background-color: rgb(239 68 68 / 0.16) !important;
+}
+
+html.dark :is(.hover\:text-brand-primary, .hover\:text-emerald-700):not(#canvas *):hover {
+  color: #6ee7a0 !important;
+}
+
+html.dark :is(.hover\:text-brand-dark, .hover\:text-slate-700):not(#canvas *):hover {
+  color: #e2e8f0 !important;
+}
+
+html.dark :is(.hover\:text-slate-600, .hover\:text-slate-900):not(#canvas *):hover {
+  color: #f1f5f9 !important;
+}
+
+html.dark .hover\:text-red-600:not(#canvas *):hover {
+  color: #f87171 !important;
+}
+
+/* ── Form fields ── */
+html.dark :is(input, select, textarea):not(#canvas *) {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+/* Keep the intentional translucent-field styling (AI prompt fields) */
+html.dark :is(input, select, textarea)[class*="bg-white/"]:not(#canvas *) {
+  background-color: rgb(255 255 255 / 0.08) !important;
+}
+
+html.dark :is(input, select, textarea)[class*="bg-transparent"]:not(#canvas *) {
+  background-color: transparent !important;
+}
+
+html.dark :is(input, select, textarea)[class*="bg-slate-50/"]:not(#canvas *) {
+  background-color: #16233a !important;
+}
+
+html.dark :is(input, select, textarea)[class*="focus:bg-white"]:focus {
+  background-color: #0f172a !important;
+}
+
+html.dark .placeholder-slate-300::placeholder { color: #64748b !important; }
+html.dark .placeholder-slate-400::placeholder { color: #94a3b8 !important; }

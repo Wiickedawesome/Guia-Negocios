@@ -99,6 +99,17 @@ const xDefaultUrl = esUrl; // Contextual default primary language (Spanish versi
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+
+    <!-- Admin dark-mode class, applied before first paint so /admin/* pages
+         (including the login screen) never flash light. Public pages never
+         read adminDarkMode. -->
+    {currentPath.startsWith('/admin') && (
+      <script is:inline>
+        if (localStorage.getItem('adminDarkMode') === 'true' || (!('adminDarkMode' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      </script>
+    )}
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

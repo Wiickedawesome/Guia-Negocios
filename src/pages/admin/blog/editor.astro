@@ -362,6 +362,10 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
     .editor-toolbar { border-color: #e2e8f0; border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem; background-color: #f8fafc; }
     .CodeMirror { border-color: #e2e8f0; border-bottom-left-radius: 0.5rem; border-bottom-right-radius: 0.5rem; font-family: 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', monospace; font-size: 0.875rem; }
     .editor-toolbar button.active, .editor-toolbar button:hover { background: #e2e8f0; }
+    html.dark .editor-toolbar { border-color: #334155; background-color: #1e293b; }
+    html.dark .editor-toolbar button { color: #cbd5e1 !important; }
+    html.dark .editor-toolbar button.active, html.dark .editor-toolbar button:hover { background: #334155; }
+    html.dark .CodeMirror { border-color: #334155; background-color: #0f172a !important; color: #e2e8f0 !important; }
   </style>
 
   <script>
@@ -1567,6 +1571,15 @@ User Request: "${userPrompt}"
     .EasyMDEContainer .editor-toolbar button {
       font-size: 16px !important;
       padding: 6px 10px !important;
+    }
+    html.dark .EasyMDEContainer .CodeMirror {
+      background-color: #0f172a !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark .EasyMDEContainer .editor-preview,
+    html.dark .EasyMDEContainer .editor-preview-side {
+      background-color: #0f172a !important;
+      color: #e2e8f0 !important;
     }
   </style>
 </AdminLayout>

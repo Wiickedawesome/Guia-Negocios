@@ -484,6 +484,8 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
           localStorage.setItem('adminDarkMode', 'false');
           window.showToast?.('Dark mode disabled', 'info');
         }
+        // Canvas-drawn charts cannot be re-themed by CSS; let them re-render.
+        window.dispatchEvent(new CustomEvent('admin-theme-change'));
       });
     }
   </script>
