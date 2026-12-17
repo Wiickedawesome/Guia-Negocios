@@ -7,7 +7,7 @@
  * up on 4 of 12 published posts. A branded local asset can be reused without
  * repeating, costs no third-party request, and cannot be rate-limited.
  *
- * Kept dependency-free so both server-rendered pages and client scripts can
- * import it.
+ * The path itself lives in `functions/src/blogContract.ts` so the server blog
+ * machine and this client helper share one definition.
  */
-export const DEFAULT_COVER_IMAGE = '/images/og/og-blog.png';
+export { DEFAULT_COVER_IMAGE } from '../../functions/src/blogContract';

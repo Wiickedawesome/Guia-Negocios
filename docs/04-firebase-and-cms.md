@@ -34,11 +34,15 @@ Each document in the `blogs` collection represents a bilingual blog article.
 | `publishDate` | `string` | ISO 8601 publication timestamp |
 | `createdAt` | `string` | ISO 8601 creation timestamp |
 | `author` | `string` | Author name or `"Equipo GUIA NEGOCIOS"` |
-| `metaDesc` | `string` | Short SEO summary for meta description tags |
+| `metaDesc` | `string` | English SEO summary for meta description tags |
+| `metaDescEs` | `string` | Spanish SEO summary; `/es/` pages read this field |
 | `keywords` | `array<string>` | Related SEO tags and search keywords |
+| `qualityIssues` | `array<string>` | `auditArticle` violations recorded by the blog machine on the draft; shown in the editor's read-only Draft Quality Report panel |
+| `wordCountEs` / `wordCountEn` | `number` | Measured word count per language version |
+| `researchSources` / `researchQueries` | `array` | Live sources the draft was written from, so a reviewer can verify claims |
+| `removedInternalLinks` | `array<string>` | Invented internal paths unwrapped during generation |
 | `views` | `number` | Real-time page view counter |
 | `targetKeyword` | `string` | Primary SEO target keyword for the post |
-| `keywords` | `array<string>` | Related SEO tags used by the keyword/AEO tooling |
 | `language` | `string` | Source language of the draft (`"es"` etc.) |
 | `featuredImage` | `string` | Hero image URL used for the post card and OG image |
 | `imageCredit` | `string` | Attribution string for the hero image (e.g. `"Photo by Unsplash"`) |
@@ -63,8 +67,8 @@ Each document in the `blogs` collection represents a bilingual blog article.
 
 > **Bilingual meta descriptions are two fields.** `metaDesc` is the **English** description and
 > `metaDescEs` the **Spanish** one; `/es/` pages read `metaDescEs` and fall back to a derived
-> excerpt of `contentEs` when it is empty. The admin draft generator requests both
-> (`===META_DESC_ES===` / `===META_DESC_EN===`), but the editor form still exposes only
+> excerpt of `contentEs` when it is empty. The server blog machine requests both as JSON
+> metadata fields (`metaDescEs` / `metaDescEn`), but the editor form still exposes only
 > `metaDesc` — set `metaDescEs` manually when retitling or rewriting a Spanish post.
 
 
@@ -100,13 +104,13 @@ All outbound search lives in `functions/src/webSearch.ts` (see ADR 004 in `docs/
 
 The Brave key is `settings/admin.braveKey`, read at call time — saving or rotating it needs no deploy. **The key never reaches the browser:** the `generateAiContent` callable accepts an optional `research: string[]` of topic queries and builds the brief server-side.
 
-Content drafts produced by `scheduledContentEngine` store `researchSources[]` and `researchQueries[]` so a reviewer can check any figure against the exact pages the model was given.
+Every blog draft produced by the unified blog machine (`functions/src/blogMachine.ts`) stores `researchSources[]` and `researchQueries[]` so a reviewer can check any figure against the exact pages the model was given.
 
-Grounded admin surfaces: the blog generator and the landing-page generator pass the topic, and the blog editor copilot passes the post title plus its first keyword — it is instructed to add "verified authoritative external sources", which without a source list it used to invent.
+Grounded surfaces: every blog draft — the scheduled `scheduledContentEngine`, the admin "Generate Draft with Gemini" button through the `generateBlogDraft` callable, and `scheduledDataJournalism` — runs the same machine and inherits its live research. The landing-page generator passes the topic, and the blog editor copilot passes the post title plus its first keyword — it is instructed to add "verified authoritative external sources", which without a source list it used to invent.
 
 ### Stock photos
 
-`functions/src/images.ts` owns photo selection for every server-side generator; `src/utils/unsplash.ts` owns it for the admin editor. Both de-duplicate against the same `usedImages` collection plus the images already stored in `blogs` and `landingPages`, and both reject the same off-topic subjects.
+`functions/src/images.ts` owns photo selection for every server-side generator, now including the admin "Generate Draft with Gemini" callable (it runs the server blog machine). `src/utils/unsplash.ts` remains for the admin editor's manual image picker. Both de-duplicate against the same `usedImages` collection plus the images already stored in `blogs` and `landingPages`, and both reject the same off-topic subjects.
 
 | Concern | Rule |
 |---|---|
@@ -144,10 +148,17 @@ When a blog document is fetched from Firestore:
 
 Inside [src/pages/admin/blog/editor.astro](file:///home/wicked/Projects/Guia%20Negocios/src/pages/admin/blog/editor.astro):
 
-* **EasyMDE Instance:** Standard WYSIWYG/Markdown editor attached to `<textarea id="editor">`.
-* **Gemini Copilot Trigger:** Users enter a blog topic and click "Generate Draft".
-* **Model Execution:** Calls `aiModel.generateContent(...)` passing a strict prompt instructing Gemini to return formatted Markdown with `##` headings and relevant Unsplash image embeddings (`![alt](https://images.unsplash.com/...)`).
-* **Injection:** The returned string is pushed into `easyMDE.value(generatedMarkdown)`.
+* **EasyMDE Instances:** Standard WYSIWYG/Markdown editors attached to the Spanish and English textareas.
+* **Gemini Copilot Trigger:** The “Full-Document AI Copilot” chat and its quick prompts in the editor; it revises the article that is already open.
+* **Model Execution:** Calls `aiModel.generateContent(...)` (the `generateAiContent` callable) with the shared brand-voice and markdown-only visual prompts re-exported from `functions/src/blogContract.ts`, plus optional live research queries.
+* **Injection:** The returned markdown is applied to the active EasyMDE editor after review, with undo available.
+
+> **New drafts use one server pipeline.** The “Generate Draft with Gemini” button on
+> `/admin/blog` calls the `generateBlogDraft` callable instead of building a prompt in the
+> browser. That callable, `scheduledContentEngine` and `scheduledDataJournalism` all call
+> `functions/src/blogMachine.ts`: one prompt contract (`blogContract.ts`), one title-length and
+> quality gate (`contentQuality.ts`), one internal-link allowlist (`internalLinks.ts`), one
+> stock-image registry (`images.ts`) and one saved-draft shape.
 
 ---
 
@@ -157,7 +168,7 @@ Inside [src/pages/admin/blog/editor.astro](file:///home/wicked/Projects/Guia%20N
 
 App Check is **ENFORCED** on `firestore.googleapis.com`, `firebaseml.googleapis.com`, `identitytoolkit.googleapis.com` and `places.googleapis.com`.
 
-> **The Firebase console cannot enforce App Check for Cloud Functions.** The console lists only the four services above — `cloudfunctions.googleapis.com` is never among them — so toggling enforcement there has no effect on callables. For Cloud Functions, App Check is enforced **in code**, by passing `enforceAppCheck: true` in each `onCall` options object. All 10 callables currently set it.
+> **The Firebase console cannot enforce App Check for Cloud Functions.** The console lists only the four services above — `cloudfunctions.googleapis.com` is never among them — so toggling enforcement there has no effect on callables. For Cloud Functions, App Check is enforced **in code**, by passing `enforceAppCheck: true` in each `onCall` options object. All 11 callables currently set it.
 
 Consequences to be aware of:
 
@@ -171,9 +182,9 @@ No API key is read from an `import.meta.env.PUBLIC_*` variable. Astro inlines ev
 
 | Secret | Stored in | Read by |
 | :--- | :--- | :--- |
-| `pexelsKey` | `settings/admin` + `localStorage.pexels_api_key` | `getPexelsApiKey()` — **only** the admin blog editor's image search |
-| `unsplashKey` | `settings/admin` + `localStorage.unsplash_access_key` | `getUnsplashAccessKey()` |
-| `geminiKey` | `settings/admin` + `localStorage` | optional Tier-3 direct Gemini REST fallback only |
+| `pexelsKey` | `settings/admin` + `localStorage.pexels_api_key` | server `images.ts` via `blogMachine.ts` (draft photos) + `getPexelsApiKey()` for the admin editor's image search |
+| `unsplashKey` | `settings/admin` + `localStorage.unsplash_access_key` | server `images.ts` via `blogMachine.ts` (draft photos) + `getUnsplashAccessKey()` for the admin editor's image search |
+| `geminiKey` | `settings/admin` + `localStorage` | server `ai.ts` fallback when Vertex AI fails + `testGeminiApiKey()` on the Settings page |
 
 > Both key getters check `localStorage` **before** Firestore, and cache in a module-level variable. When rotating a key, clear `localStorage` and hard-reload — otherwise the old key keeps being served and a successful rotation looks like a failure.
 >

@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // Compiled to lib/test/, so the module under test is one level up.
-import { auditArticle, countWords, WORD_MIN } from '../contentQuality.js';
+import { auditArticle, countWords, titleLengthIssues, TITLE_MAX_LENGTH, WORD_MIN } from '../contentQuality.js';
 
 /** A body that passes every check, so failures below are the thing under test. */
 function validArticle(words = WORD_MIN + 200): string {
@@ -176,4 +176,36 @@ test('a sentence that merely starts with a less-than sign is not flagged', () =>
   const body = `${validArticle()}\n<por ejemplo, el plazo es de 60 días.`;
   const audit = auditArticle(body, { expectImageSlots: true });
   assert.ok(!audit.violations.some((v) => v.includes('raw HTML block')));
+});
+
+test('REGRESSION: titles over the stored budget are flagged', () => {
+  // The draft "Cómo Configurar su Perfil de Negocio en Google: Guía Estratégica
+  // de Marketing y Reseñas" stored 87 chars → 103 rendered with the suffix.
+  const longEs = 'Cómo Configurar su Perfil de Negocio en Google: Guía Estratégica de Marketing y Reseñas';
+  const issues = titleLengthIssues(longEs, 'How to Set Up Your Google Business Profile: Strategic Guide for Marketing and Reviews');
+  assert.equal(issues.length, 2);
+  assert.ok(issues.join(' ').includes(`max ${TITLE_MAX_LENGTH}`));
+});
+
+test('titles inside the stored budget pass', () => {
+  assert.deepEqual(titleLengthIssues('Cómo Configurar su Perfil de Negocio en Google', 'Set Up Your Google Business Profile'), []);
+});
+
+test('empty and too-short titles are flagged', () => {
+  assert.ok(titleLengthIssues('', 'Valid English title here').some((v) => v.includes('empty')));
+  assert.ok(titleLengthIssues('Corto', 'Valid English title here').some((v) => v.includes('min')));
+});
+
+test('REGRESSION: more than one blockquote callout is flagged', () => {
+  const one = auditArticle(`${validArticle()}\n> **Atención:** una advertencia.`, { expectImageSlots: true });
+  assert.deepEqual(one.violations, []);
+  const two = auditArticle(`${validArticle()}\n> **Atención:** una advertencia.\n\n> *Nota editorial:* otra nota.`, { expectImageSlots: true });
+  assert.ok(two.violations.some((v) => v.includes('blockquote callouts')));
+});
+
+test('REGRESSION: more than one horizontal rule is flagged', () => {
+  const one = auditArticle(`${validArticle()}\n\n---\n\nMás texto.`, { expectImageSlots: true });
+  assert.deepEqual(one.violations, []);
+  const two = auditArticle(`${validArticle()}\n\n---\n\nMás texto.\n\n---\n\nFin.`, { expectImageSlots: true });
+  assert.ok(two.violations.some((v) => v.includes('horizontal rules')));
 });

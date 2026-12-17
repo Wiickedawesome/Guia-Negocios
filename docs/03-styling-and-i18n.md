@@ -241,10 +241,11 @@ ships its own markup bypasses every rule above it.
 | `![alt](url)` images | Hex colours outside the palette above |
 
 **This is enforced, not advisory.** `contentQuality.ts` flags `HTML_BLOCK` (any line starting
-with a real block tag) and `fencedArt` violations. Every generation surface —
-`src/utils/infographics.ts`, `functions/src/contentEngine.ts`, `src/pages/admin/blog.astro`, the
-editor's insert chip, `.agents/skills/blog-visual-designer/SKILL.md` — must state the
-markdown-only contract.
+with a real block tag) and `fencedArt` violations, plus more than one callout or `---`. Every
+blog surface reads the one contract in `functions/src/blogContract.ts` (the server blog machine
+in `functions/src/blogMachine.ts`; `src/utils/brand-voice.ts` and `src/utils/infographics.ts`
+re-export it for the editor copilot), and `.agents/skills/blog-visual-designer/SKILL.md` states
+the same markdown-only contract.
 
 **Why the guard exists:** a model imitates the example, not the prose. Seven surfaces were still
 handing the model ready-made Tailwind card templates while the prose said "use brand colours",

@@ -224,3 +224,23 @@ export const aiModel = {
   }
 };
 
+export interface BlogDraftResult {
+  id: string;
+  qualityIssues: string[];
+  removedInternalLinks: string[];
+}
+
+/** Must stay above `generateBlogDraft`'s timeoutSeconds (540s). */
+const BLOG_MACHINE_TIMEOUT_MS = 560_000;
+
+/** Calls the unified blog machine: one prompt contract, one quality gate, one save shape. */
+export async function generateBlogDraft(input: {
+  topic: string;
+  keywords?: string[];
+  primaryLang?: 'es' | 'en';
+}): Promise<BlogDraftResult> {
+  const call = httpsCallable(functions, 'generateBlogDraft', { timeout: BLOG_MACHINE_TIMEOUT_MS });
+  const { data } = await call(input);
+  return data as BlogDraftResult;
+}
+

@@ -18,6 +18,29 @@
 export const WORD_MIN = 2000;
 export const WORD_MAX = 3500;
 
+/**
+ * Stored title budget. BaseLayout appends " | GUIA NEGOCIOS" (16 chars) to
+ * the rendered `<title>`, and the SEO crawler flags rendered titles outside
+ * 25-70 chars — so a stored title must be 9-54 chars (40-52 is the SERP sweet
+ * spot). See docs/04-firebase-and-cms.md "Title-length budget".
+ */
+export const TITLE_MIN_LENGTH = 9; // 25 rendered - 16 suffix
+export const TITLE_MAX_LENGTH = 54; // 70 rendered - 16 suffix
+export const TITLE_TARGET = '40-54';
+
+/** Violations for titles outside the stored budget; empty means both are valid. */
+export function titleLengthIssues(titleEs: string, titleEn: string): string[] {
+  const issues: string[] = [];
+  const entries: Array<[string, string]> = [['Spanish', titleEs], ['English', titleEn]];
+  for (const [language, title] of entries) {
+    const length = (title || '').trim().length;
+    if (length === 0) issues.push(`${language} title is empty`);
+    else if (length < TITLE_MIN_LENGTH) issues.push(`${language} title is ${length} chars (min ${TITLE_MIN_LENGTH})`);
+    else if (length > TITLE_MAX_LENGTH) issues.push(`${language} title is ${length} chars (max ${TITLE_MAX_LENGTH})`);
+  }
+  return issues;
+}
+
 /** Brand palette. Anything else with real chroma in CSS/HTML is a violation. */
 export const ALLOWED_HEX = ['#1B4E2B', '#F0C850', '#1A2E35', '#F2F7F4', '#1E2A2F', '#D92D3C'];
 
@@ -202,6 +225,9 @@ export function auditArticle(
   const fencedArt: number[] = [];
   const bodyH1: number[] = [];
   const htmlBlocks: number[] = [];
+  const callouts: number[] = [];
+  const hrLines: number[] = [];
+  let inCallout = false;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
@@ -214,6 +240,13 @@ export function auditArticle(
       if (ASCII_ART.test(line)) fencedArt.push(i + 1);
       continue;
     }
+    if (/^\s*>/.test(line)) {
+      if (!inCallout) callouts.push(i + 1);
+      inCallout = true;
+    } else {
+      inCallout = false;
+    }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) hrLines.push(i + 1);
     if (H1_HEADING.test(line)) bodyH1.push(i + 1);
     if (HTML_BLOCK.test(line)) htmlBlocks.push(i + 1);
     if (H2_HEADING.test(line)) {
@@ -256,6 +289,16 @@ export function auditArticle(
   // cannot be styled or restyled with the rest of the site.
   if (htmlBlocks.length) {
     violations.push(`${htmlBlocks.length} raw HTML block(s) in the body, starting line ${htmlBlocks[0]}`);
+  }
+
+  // The editorial system allows at most one blockquote callout and a single
+  // horizontal rule after the opening hook (docs/03 §1.8, blog-visual-designer
+  // §2). A generated draft carried two of each and passed every other check.
+  if (callouts.length > 1) {
+    violations.push(`${callouts.length} blockquote callouts (lines ${callouts.join(', ')}); at most one per article`);
+  }
+  if (hrLines.length > 1) {
+    violations.push(`${hrLines.length} horizontal rules (lines ${hrLines.join(', ')}); use a single --- after the opening hook at most`);
   }
 
   return { words, meetsLength: words >= WORD_MIN, violations };

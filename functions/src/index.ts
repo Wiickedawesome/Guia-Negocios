@@ -1072,6 +1072,47 @@ export const generateAiContent = onCall({ cors: true, invoker: 'public', timeout
   }
 });
 
+// ── Unified Blog Machine ─────────────────────────────────────────────
+// One callable for the admin "Generate Draft with Gemini" button. It runs the
+// same server pipeline as scheduledContentEngine and scheduledDataJournalism
+// (functions/src/blogMachine.ts) and writes the draft itself, so the browser
+// no longer owns any prompt, parser, title rule, audit or save shape.
+export const generateBlogDraft = onCall(
+  { cors: true, invoker: 'public', timeoutSeconds: 540, memory: '1GiB', enforceAppCheck: true },
+  async (request) => {
+    assertAdmin(request);
+    const topic = typeof request.data?.topic === 'string' ? request.data.topic.trim() : '';
+    if (!topic) throw new HttpsError('invalid-argument', 'Topic is required.');
+
+    const keywordList = Array.isArray(request.data?.keywords)
+      ? request.data.keywords
+          .filter((k: unknown): k is string => typeof k === 'string' && k.trim() !== '')
+          .map((k: string) => k.trim())
+      : [];
+    const primaryLang = request.data?.primaryLang === 'en' ? 'en' : 'es';
+
+    try {
+      const { runBlogMachine, saveBlogDraft } = await import('./blogMachine.js');
+      const draft = await runBlogMachine({
+        topic,
+        targetKeyword: keywordList[0] ?? topic,
+        keywords: keywordList,
+        primaryLang,
+        provider: 'admin-blog',
+      });
+      const id = await saveBlogDraft(draft);
+      return {
+        id,
+        qualityIssues: draft.qualityIssues,
+        removedInternalLinks: draft.removedInternalLinks,
+      };
+    } catch (err: any) {
+      console.error('generateBlogDraft error:', err);
+      throw new HttpsError('failed-precondition', err?.message || 'Failed to generate blog draft.');
+    }
+  },
+);
+
 export * from './contentEngine';
 export * from './dataJournalism';
 // `./aeoInjector` was removed: scheduledAeoInjector generated FAQPage markup from
