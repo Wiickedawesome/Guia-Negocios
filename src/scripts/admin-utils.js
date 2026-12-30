@@ -126,3 +126,103 @@ window.showConfirm = function(title, message) {
     modal.overlay.querySelector('#confirm-ok').addEventListener('click', () => { modal.close(); resolve(true); });
   });
 };
+
+/* ── Sortable Admin Tables ── */
+(function initSortableAdminTables() {
+  const sortState = new WeakMap();
+
+  function valueForCell(cell) {
+    const value = (cell?.textContent || '').trim();
+    const numeric = value.replace(/[$,%]/g, '').replace(/,/g, '');
+    const parsedNumber = Number(numeric);
+    const parsedDate = Date.parse(value);
+
+    if (value && Number.isFinite(parsedNumber) && numeric !== '') return { type: 'number', value: parsedNumber };
+    if (value && Number.isFinite(parsedDate)) return { type: 'date', value: parsedDate };
+    return { type: 'text', value: value.toLocaleLowerCase() };
+  }
+
+  function compareValues(left, right) {
+    if (left.type === right.type) {
+      if (left.value < right.value) return -1;
+      if (left.value > right.value) return 1;
+      return 0;
+    }
+    return left.value < right.value ? -1 : left.value > right.value ? 1 : 0;
+  }
+
+  function setSortIndicator(header, direction) {
+    const existing = header.querySelector('[data-sort-indicator]');
+    if (existing) existing.remove();
+
+    const indicator = document.createElement('span');
+    indicator.dataset.sortIndicator = '';
+    indicator.className = 'ml-1 inline-block text-[10px] text-slate-400';
+    indicator.setAttribute('aria-hidden', 'true');
+    indicator.textContent = direction === 'asc' ? '▲' : '▼';
+    header.appendChild(indicator);
+    header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+  }
+
+  function makeHeaderSortable(header) {
+    if (header.dataset.sortableInitialized === 'true') return;
+    const label = (header.textContent || '').trim().toLowerCase();
+    if (!label || label === 'actions') return;
+
+    header.dataset.sortableInitialized = 'true';
+    header.tabIndex = 0;
+    header.setAttribute('role', 'button');
+    header.classList.add('cursor-pointer', 'select-none', 'hover:text-slate-700');
+
+    const sortColumn = () => {
+      const table = header.closest('table');
+      const tbody = table?.querySelector('tbody');
+      if (!tbody) return;
+
+      const headers = Array.from(header.parentElement?.querySelectorAll('th') || []);
+      const columnIndex = headers.indexOf(header);
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const dataRows = rows.filter(row => row.querySelectorAll('td').length > columnIndex);
+      if (!dataRows.length) return;
+
+      const previous = sortState.get(header);
+      const direction = previous === 'asc' ? 'desc' : 'asc';
+      sortState.set(header, direction);
+
+      dataRows.sort((left, right) => {
+        const leftValue = valueForCell(left.querySelectorAll('td')[columnIndex]);
+        const rightValue = valueForCell(right.querySelectorAll('td')[columnIndex]);
+        const comparison = compareValues(leftValue, rightValue);
+        return direction === 'asc' ? comparison : -comparison;
+      });
+
+      header.parentElement?.querySelectorAll('th').forEach(otherHeader => {
+        if (otherHeader !== header) {
+          otherHeader.removeAttribute('aria-sort');
+          otherHeader.querySelector('[data-sort-indicator]')?.remove();
+        }
+      });
+      setSortIndicator(header, direction);
+      dataRows.forEach(row => tbody.appendChild(row));
+    };
+
+    header.addEventListener('click', sortColumn);
+    header.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        sortColumn();
+      }
+    });
+  }
+
+  function enableSortableHeaders(root = document) {
+    root.querySelectorAll('table th').forEach(makeHeaderSortable);
+  }
+
+  enableSortableHeaders();
+  new MutationObserver(mutations => {
+    for (const mutation of mutations) {
+      if (mutation.type === 'childList') enableSortableHeaders(mutation.target);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
